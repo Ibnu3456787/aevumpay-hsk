@@ -28,25 +28,102 @@
 | Fork vs real testnet USDC | **3/3 pass** (`forge test --match-path 'test/fork/*' --fork-url https://testnet.hsk.xyz`): real domain separator matches EIP712Domain("USD Coin","2",133,USDC); gasless `payWithAuthorization` end-to-end; dispute round-trip end-to-end |
 | Shanghai opcode check | ✅ 4 bytecode blobs checked, Shanghai-safe |
 
+### A.2 — Second instance (MockUSDC, Route C fallback — 1 Dec 2026 ~06:5x WIB)
+
+The official testnet USDC has no distribution channel (see §B), and every
+Sepolia faucet for the bridge route (Route A) is captcha- or login-gated
+(pk910 PoW: `INVALID_CAPTCHA` without a Turnstile token; Chainlink: Turnstile;
+Circle faucet: reCAPTCHA; QuickNode: requires a mainnet balance on the claiming
+wallet; faucet.sepolia.dev unreachable). So a second instance was deployed
+backed by **MockUSDC** — the repo's full EIP-3009 stand-in (name "USD Coin",
+symbol "USDC", 6 decimals, EIP-712 domain ("USD Coin","2"),
+`transferWithAuthorization` / `receiveWithAuthorization`) — ONLY so the live
+payment flows could be executed and filmed on-chain. It is labelled MOCK
+everywhere and never presented as the official token.
+
+| Item | Value |
+|---|---|
+| Contract | `AevumPayHSK` (same bytecode as §A) |
+| Address | `0x1Ae9cd3551C516D7bBfE19C1e1eE0595Fb3c6754` |
+| Deploy tx | `0x61a25df07157d646db94fe5a59174e27ab6d7b05428acbdea4a980e0be0a76a5` (block 36,446,820) |
+| Token | MockUSDC `0x4DA7243Bc6C9ABC23275bEDBd287ea9E342F70db` (deploy tx `0xf78f74bc45d2530b6c8b4377ef0b1a224828111fa3fdb98d938c04413cb4df59`, block 36,446,820) |
+| Token supply | 3,000 mock USDC minted (1,000 each to deployer / buyer / judge; mint txs `0x40009d35…`, `0xd7119ada…`, `0x57a3edbd…`, block 36,446,820) |
+| `token()` | returns the MockUSDC address (verified on-chain) |
+| Source verification | ✅ **Pass - Verified** on `https://testnet-explorer.hskchain.net/address/0x1Ae9cd3551C516D7bBfE19C1e1eE0595Fb3c6754` (compiler v0.8.24+commit.e11b9ed9, optimizer on, EVM shanghai). MockUSDC source verification was rejected by the explorer gateway (HTTP 413) — the mock itself is unverified; it is test scaffolding, not the product contract. |
+| Deploy script | `contracts/script/DeployMock.s.sol` (new file; the original `Deploy.s.sol` untouched) |
+| Flow wallets (throwaway, testnet-only) | buyer `0x59b684FfF7cd66073cC83685C91Fe2C767329901`, judge `0x9887fdcD0687ef1Db4e12D706D663B28218Ea9c9`, agent `0x718EA92E0B28fa3cF450584de6Cb47F75782DD76` — keys only in `flows/keys/flow-wallets.json` (mode 600). Each funded 0.005 HSK by the deployer (txs `0xbdf1d133…`, `0x600176f2…`, `0xaebe0ead…`). |
+| Primary instance | **UNTOUCHED** — no new txs to `0x5baa…A698` in this run. |
+
+### A.3 — Third instance (bridged USDC, Route A — 1 Dec 2026 ~06:3x WIB)
+
+Habib claimed ~0.05 Sepolia ETH + 20 Sepolia USDC from his phone (Circle
+faucet + a Sepolia ETH faucet), unblocking the bridge route. 10 of the 20
+Sepolia USDC were bridged to HSK testnet via the official OP-Stack
+L1StandardBridge; the other 10 stay in reserve on Sepolia. This is **real
+USDC** (locked 1:1 on Sepolia) — NOT the official HSK testnet USDC `0x8FE3…`
+(which has no distribution channel) and NOT a mock. It is labelled BRIDGED
+everywhere and never presented as the official token.
+
+| Item | Value |
+|---|---|
+| L1 funding | Sepolia ETH 0.05 (faucet tx `0xdd0f8dc36c07b9418862fc23f3aa6e852f4bb76b22cfba08cd655c8b988d8bea`, block 12,246,537) + Sepolia USDC 20.00 (Circle faucet); deployer Sepolia balances re-verified before bridging: ETH 0.05, USDC 20.00 |
+| L2 token deploy | OptimismMintableERC20Factory predeploy `0x4200…0012`, tx `0xf5e1d7f5ab39bf84fe134db66ec64bfb337f6da7d2dac9784bfa3590c4953c4d` (block 36,447,339); event `OptimismMintableERC20Created` → L2 token `0xE5859Ffc78F08B4e02217077E7BFA7a54d767a48` |
+| L2 token | Bridged USDC `0xE5859Ffc78F08B4e02217077E7BFA7a54d767a48` — name "USDC", symbol "USDC", `decimals()` = 18 (standard OptimismMintableERC20 reporting; raw amounts are 1:1 with 6-decimal Sepolia USDC), `l1Token()` = Sepolia USDC `0x1c7D4B…7238`, `bridge()` = L2StandardBridge `0x4200…0010` (all verified on-chain) |
+| L1 approve | `approve(L1StandardBridge, 10,000,000)` tx `0x6054689dad4b8901a23196a43b3a80f46ec247227276f1f844cb391889648ea6` (Sepolia block 12,246,569); allowance verified 10,000,000 afterwards |
+| L1 deposit | `depositERC20To(Sepolia USDC, bridged USDC, deployer, 10,000,000, minGasLimit 200000, 0x)` tx `0x7b76d3a53c7e3e67d0eae57304ce96c1647b896d7a41312845d8a8a6f675dff1` (Sepolia block 12,246,571, status 1; logs include the USDC Transfer to the bridge + the L1CrossDomainMessenger message) |
+| L2 relay (mint) | Transfer 10,000,000 (0x0 → deployer) tx `0x889958c8873d7dab…` (block 36,447,410); deployer balance polled: 0 at 23:30:34 UTC, 10,000,000 at 23:31:35 UTC (~1–2 min relay). Total supply after mint: 10,000,000 |
+| Contract | `AevumPayHSK` (same bytecode as §A) |
+| Address | `0xFB77b01cBa416cf5e69B0C774F6C5Dd8C578205c` |
+| Deploy tx | `0xcde97abe89d1fe9022311d7ed761d50b79992bf2a8f008baed2dc65f65473315` (block 36,447,468) |
+| `token()` | returns the bridged USDC address (verified on-chain); code 13,460 bytes (same as §A/§A.2) |
+| Source verification | ✅ **Pass - Verified** on `https://testnet-explorer.hskchain.net/address/0xfb77b01cba416cf5e69b0c774f6c5dd8c578205c` (compiler v0.8.24+commit.e11b9ed9, optimizer on, EVM shanghai; GUID `fb77b01cba416cf5e69b0c774f6c5dd8c578205c6b0e07d1`) |
+| Funding | Deployer transferred 5,000,000 to buyer + 1,000,000 to judge at deploy (txs `0xef6aa5e7…`, `0xc09bf936…`, block 36,447,468); deployer kept 4,000,000 |
+| Deploy script | `contracts/script/DeployBridged.s.sol` (new file; `Deploy.s.sol` / `DeployMock.s.sol` untouched) |
+| Flow wallets (throwaway, testnet-only) | Same as §A.2: buyer `0x59b6…9901`, judge `0x9887…9c9`, agent `0x718E…D76` — keys only in `~/workspace/hsk-hackathon/flows/keys/flow-wallets.json` (mode 600) |
+| Honest limitation | The standard OptimismMintableERC20 does **NOT implement EIP-3009** (verified: `receiveWithAuthorization` `0xef55bec6`, `transferWithAuthorization` `0xe3ee160e`, `DOMAIN_SEPARATOR`, `nonces` are all ABSENT from its bytecode; control check on MockUSDC finds both EIP-3009 selectors present). So the gasless flows B.2/B.4 **cannot** run on this instance — they stay live-proven on the mock instance (§B.9) and by fork tests. The token also reports 18 decimals while Sepolia USDC has 6 — amounts below are RAW units (1,000,000 = 1 USDC). |
+| Primary + mock instances | **UNTOUCHED** — no new txs to `0x5baa…A698` or `0x1Ae9…6754` in this run. |
+
 ## B. Live flows on testnet
 
-**⚠️ PARTIALLY BLOCKED — testnet USDC not yet in hand (30 Nov ~23:3x WIB).**
-The deployer holds 0.1 HSK (gas) but **0 testnet USDC**. Live payment flows
-(pay → release, agent pay, dispute) all need USDC in the buyer /
-owner / judge wallets. The real USDC is a Circle FiatToken
-(masterMinter `0x869b62692DED4119393De31f96114eA0088783C4`); the deployer is
-NOT a minter (`minterAllowance(deployer) = 0`, `mint()` reverts
-"FiatToken: caller is not a minter" — verified by read-only `eth_call`
-probe). USDC must come from the faucet (the DoraHacks page claims the
-faucet dispenses testnet USDT/USDC/WETH — UNVERIFIED) or another
-distribution. **Parent action needed:** check the faucet page
-(`https://faucet.hskchain.net/faucet`) for a USDC option, or another
-testnet-USDC source, and fund the deployer + flow wallets.
+**UPDATE 1 Dec 2026 ~06:3x WIB — flows B.1–B.8 are now LIVE-PROVEN on the
+MockUSDC instance (§A.2, §B.9), and flows B.1/B.3/B.5/B.6/B.7/B.8 are now
+LIVE-PROVEN on the BRIDGED-USDC instance (§A.3, §B.10).** B.2/B.4 (gasless
+EIP-3009) cannot run on the bridged token — it has no EIP-3009 (verified
+bytecode check, see §A.3) — and stay live-proven on the mock instance. The
+primary instance (§A, real testnet USDC) is still blocked on USDC
+distribution (0 balance). B.7 `executeRuling` is time-locked on BOTH live
+instances: mock until **Thu 3 Dec 2026 06:13:46 WIB** (`appealUntil`
+1796253226), bridged until **Thu 3 Dec 2026 06:33:56 WIB** (`appealUntil`
+1796254436) — both executable before the 11:00 WIB submission deadline
+(follow-up cron `hsk-b7-execute-ruling-dec3`, moved to 3 Dec 06:45 WIB to
+cover both).
 
-`createInvoice` needs no USDC (gas only) and is **live-proven below**.
-Pay / release / dispute flows are UNTESTED until USDC arrives. (Unit + fork
-tests above already prove the same flows against the real token logic on a
-fork.)
+The deployer holds HSK (gas) but **0 official testnet USDC**. The real USDC is a
+Circle FiatToken (masterMinter `0x869b62692DED4119393De31f96114eA0088783C4`); the
+deployer is NOT a minter (`minterAllowance(deployer) = 0`, `mint()` reverts
+"FiatToken: caller is not a minter" — verified by read-only `eth_call`
+probe). The DoraHacks page's claim that the faucet dispenses testnet
+USDT/USDC/WETH is FALSE for the live faucet (HSK only, verified in-browser).
+**Route A (Sepolia bridge) — EXECUTED 1 Dec 2026 ~06:3x WIB (see §A.3):**
+L1StandardBridge `0xC8331F01f556b342C960CaaAABB94924FD4c9d5F` on Sepolia
+(proven via `otherBridge()` on the HSK L2StandardBridge predeploy
+`0x4200…0010`, cross-checked on Sepolia: `messenger()` =
+`0x4c90888DBe6277160CC5846e605C121C1B12e0eE`, `otherBridge()` =
+`0x4200…0010`); OptimismMintableERC20Factory predeploy `0x4200…0012` live;
+Sepolia USDC `0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238` (name "USDC",
+6 decimals, verified on-chain). Habib claimed the L1 funding from his phone
+(0.05 Sepolia ETH + 20 Sepolia USDC); 10 USDC were bridged — approve tx
+`0x6054689d…`, deposit tx `0x7b76d3a5…`, L2 mint 10,000,000 at block
+36,447,410, third instance `0xFB77…205c` live with flows in §B.10. The other
+10 Sepolia USDC remain in reserve on Sepolia. Drafts asking for official
+testnet USDC: `~/workspace/hsk-hackathon/usdc-ask-drafts.md` (DRAFTS ONLY).
+
+`createInvoice` needs no USDC (gas only) and is **live-proven below** on all
+three instances. Pay / release / dispute flows are live-proven on the MockUSDC
+instance (§B.9) and on the bridged instance (§B.10, except gasless B.2/B.4);
+on the primary instance they remain UNTESTED until official USDC arrives.
+(Unit + fork tests above already prove the same flows against the real token
+logic on a fork.)
 
 ### B.0 — Demo invoices created live (30 Nov ~23:35 WIB)
 
@@ -61,16 +138,136 @@ amount 1,000,000 / 500,000 raw, judge, status 0 = Open, memo intact) and
 MCP `list_invoices` re-checked after creation: **total = 2** (toBlock
 36,433,165).
 
-| # | Flow | Tx | Block | Result |
+| # | Flow | Result (MockUSDC instance §A.2 — see §B.9 for tx hashes) | Result (Bridged-USDC instance §A.3 — see §B.10) | Primary instance (§A, real USDC) |
 |---|---|---|---|---|
-| B.1 | Standard pay (create → pay → confirm release) | create ✅ (see B.0) | — | pay/release UNTESTED (no USDC) |
-| B.2 | Gasless pay (`payWithAuthorization` via relayer) | create ✅ (see B.0) | — | UNTESTED (no USDC) |
-| B.3 | Agent pay (`payAsAgent` from allowance) | create ✅ (see B.0) | — | UNTESTED (no USDC) |
-| B.4 | Agent gasless (`payAsAgentWithAuthorization`) | create ✅ (see B.0) | — | UNTESTED (no USDC) |
-| B.5 | Refund (creator refunds from escrow) | — | — | UNTESTED (no USDC) |
-| B.6 | Cancel (creator cancels open invoice) | — | — | UNTESTED (no USDC) |
-| B.7 | Dispute path (open → rule + bond → execute) | — | — | UNTESTED (no USDC) |
-| B.8 | Appeal path (appeal slashes judge bond) | — | — | UNTESTED (no USDC) |
+| B.1 | Standard pay (create → pay → confirm release) | ✅ Released (status 3), 1.00 mock USDC | ✅ Released (status 3), 1.00 bridged USDC | create ✅ (see B.0); pay/release UNTESTED (no USDC) |
+| B.2 | Gasless pay (`payWithAuthorization` via relayer) | ✅ Released (status 3), 0.50 mock USDC | ⛔ IMPOSSIBLE — bridged token has no EIP-3009 (see §A.3) | UNTESTED (no USDC) |
+| B.3 | Agent pay (`payAsAgent` from allowance) | ✅ Released (status 3), 0.75 mock USDC; agent spent 750,000 | ✅ Released (status 3), 0.75 bridged USDC; agent spent 750,000 | UNTESTED (no USDC) |
+| B.4 | Agent gasless (`payAsAgentWithAuthorization`) | ✅ Released (status 3), 0.60 mock USDC; agent spent 1,350,000 total | ⛔ IMPOSSIBLE — bridged token has no EIP-3009 (see §A.3) | UNTESTED (no USDC) |
+| B.5 | Refund (creator refunds from escrow) | ✅ Refunded (status 4), 0.40 mock USDC | ✅ Refunded (status 4), 0.40 bridged USDC | UNTESTED (no USDC) |
+| B.6 | Cancel (creator cancels open invoice) | ✅ Cancelled (status 5), 0.30 mock USDC | ✅ Cancelled (status 5), 0.30 bridged USDC | UNTESTED (no USDC) |
+| B.7 | Dispute path (open → rule + bond → execute) | ✅ Disputed (status 2), ruled Release, bond 100,000; `executeRuling` TIME-LOCKED until 3 Dec 06:13:46 WIB | ✅ Disputed (status 2), ruled Release, bond 100,000; `executeRuling` TIME-LOCKED until 3 Dec 06:33:56 WIB | UNTESTED (no USDC) |
+| B.8 | Appeal path (appeal slashes judge bond) | ✅ Refunded (status 4), 1.00 + bond/2 to payer, bond−bond/2 to creator | ✅ Refunded (status 4), 1.00 + bond/2 to payer, bond−bond/2 to creator | UNTESTED (no USDC) |
+
+### B.9 — Live flows on the MockUSDC instance (Route C, 1 Dec 2026 ~06:5x WIB)
+
+Run by `contracts/script/LiveFlowsMock.s.sol` (30 txs, blocks 36,446,904–
+36,446,957). Statuses verified twice: by the script's on-chain asserts
+during execution, and by an independent `statusOf` re-read afterwards.
+Status codes: 0 Open, 1 Paid, 2 Disputed, 3 Released, 4 Refunded,
+5 Cancelled. All amounts are mock USDC (6 decimals).
+
+| Flow | Invoice | Tx | Block |
+|---|---|---|---|
+| B.1 create (1.00) | `0x2a9e0a07…` | `0xc0aa76136ee0c0141327f6127290f6e48b0eff93f134c03491bf277ff0413e72` | 36,446,910 |
+| B.1 pay | | `0x9b1cad4ce907b6f5368b6211d6e5a19a605c9bf0d2ab3b9c604406619427a5f7` | 36,446,911 |
+| B.1 confirmDelivery → Released | | `0xc7459ce852a4c005497acd7d32c057de3d72ccf9b37d937f1837ba7425bdc4ad` | 36,446,913 |
+| B.2 create (0.50) | `0x0138e03e…` | `0x7cfd5dd90abe6a1eca36d0ede85eb5b4dca861d58b5152bdf807e399dff3abaf` | 36,446,915 |
+| B.2 payWithAuthorization → Paid | | `0xe1525d86d1a4d7f5eab97fcc8a00fd9e7c0809ee39659cbf746ef644c12d70dc` | 36,446,917 |
+| B.2 confirmDelivery → Released | | `0xc381a736ab51b6d1d26457708b265645a7b87b2814abb4e0873ea35e6dc7e873` | 36,446,919 |
+| B.3 registerAgent ("demo-agent", limit 5.00, 30d) | | `0x4e18df5ba8e2275af60f671c1425f61a190f3a3d0d89a84f42f35aee7623378e` | 36,446,921 |
+| B.3 create (0.75) | `0x72e9ae82…` | `0x93e75bb5bcb0c4890646f019dfa10499ad56035d275bd6740e41bec4bb27d136` | 36,446,923 |
+| B.3 payAsAgent → Paid | | `0x82c4512c4a58c660c120c22af9526be42dc60c019f96871cb91a9c4e95c0a5d5` | 36,446,924 |
+| B.3 confirmDelivery → Released | | `0x781e46ebc26ee326aea9507d63cbfe6281b9adf8d95e9bbebfe1893baa6e0055` | 36,446,926 |
+| B.4 create (0.60) | `0x6db76fbf…` | `0xaa5c4a72e541b96b08a45fac0afb53a5787cddec62f10f19cbc05b47c090ac37` | 36,446,928 |
+| B.4 payAsAgentWithAuthorization → Paid | | `0x2b3f7c988c994eaa640ce93cb42bd88d7536ee85df717b146f7d30409fba7243` | 36,446,930 |
+| B.4 confirmDelivery → Released | | `0x740ec76756f043dfd91aa9974563fec2c17e2bc5877c72445c3607731c120361` | 36,446,932 |
+| B.5 create (0.40) | `0x46a62840…` | `0x3336b574e473d1231b11ee25fc821801fc0ea0fb21d33d7eed2d15146483af90` | 36,446,934 |
+| B.5 pay | | `0x4373f2ec747da96874db5f1cd5f8bcc94c7004c3c6c1f8b8f8e6d77d99fcf806` | 36,446,935 |
+| B.5 refund → Refunded | | `0x944565eae613385b611cb242e9cc76a713d818796b8cae5e3ef2d4e7f5326bf3` | 36,446,937 |
+| B.6 create (0.30) | `0xf36dbf0e…` | `0x62f464bc510813948f18f5ae6a07b4f71b7f9d307a7879e56b4b9b6f9300c810` | 36,446,939 |
+| B.6 cancelInvoice → Cancelled | | `0xd9d9ec26a4fa1b52a57f011b119bfbb0e7b728e648460fb604597f3b5f678ecd` | 36,446,941 |
+| B.7 create (1.00) | `0x2d29bf09…` | `0xfa30d6a4f8b00c8992bf3e5a4ba865ce378f65ccf25beb7b45db16aee728519e` | 36,446,943 |
+| B.7 pay | | `0x85bd22f1f1dea1e2a27b4013411a7d4a259afda28074fad9be245c76f95d7757` | 36,446,945 |
+| B.7 openDispute → Disputed | | `0x198c1c522836c9ff2d8b108ba77202230baf6b2d120f083b3992dc05312f25f8` | 36,446,947 |
+| B.7 ruleDispute (Release, bond 100,000) | | `0xdb906cfdc6a713ccd1ac1fe7f51a09c7431cceee9c0567ac90f4544b0187f436` | 36,446,949 |
+| B.7 executeRuling | | **PENDING — callable after 3 Dec 2026 06:13:46 WIB** (`appealUntil` 1796253226) | — |
+| B.8 create (1.00) | `0xe1ee98d4…` | `0x512e659f7b88eb44d8d9cf298bf962a9111e7663253e34fc158f12b9c3341e13` | 36,446,951 |
+| B.8 pay | | `0x044696c9e25f4d7ce3c298739ecf506c79f0f80dad06e25a4b4ed2b56978fc6d` | 36,446,952 |
+| B.8 openDispute → Disputed | | `0xcb33e087f80a8c278e0364976642f1b2eae0eaa1c1e8a1fbf0fcab64b1a6f31d` | 36,446,954 |
+| B.8 ruleDispute (Refund, bond 100,000) | | `0x1e8f54de37f37b268ecb44e2217624920544eaea00c6ffdf466d38a32296ddd0` | 36,446,955 |
+| B.8 appeal → Refunded (bond slashed) | | `0xb33611cd97dd7fc2b6cd1fc00c9dad7f0cbfa9865935da0972a8fb4f8c1a2fb5` | 36,446,957 |
+
+One-time approvals (to the MockUSDC contract, blocks 36,446,904–908):
+buyer 10.00 `0x503e396b…`, judge 1.00 `0xbcc89f33…`, deployer 5.00 `0x2df6fe03…`.
+
+Full invoice IDs: B.1 `0x2a9e0a07fdd85aac116c03649045d335fef31587e48eda1c722fa1f3815e5d17`,
+B.2 `0x0138e03eca3d4f451bbe8816bcc0d1b567547d3ab8d994e5eb657a0d0e4f092b`,
+B.3 `0x72e9ae82e46d975061c8c6c44a524582a623a5f4d2900ce9ba727c2508c2037c`,
+B.4 `0x6db76fbf1e232f363e9d9077a1ea15fa1f37422ff003e2b7a64a619b43d4f91c`,
+B.5 `0x46a6284085e3abb6116db35a738da6321953554d1497c005d1ad4eb972690155`,
+B.6 `0xf36dbf0e9d73866bcb29c97c02540efed368733e0cf93445a231230ff386cc9a`,
+B.7 `0x2d29bf09a61fd15d68ec032f44e7003d1f37610965ec70d1dc1260e4ade22190`,
+B.8 `0xe1ee98d494be758a94f1c49167cb1636f98237583f5ef5debf3aaf7c064495c1`.
+(Note: B.1/B.2 invoice IDs coincide with the primary instance's demo invoices
+— `invoiceId = keccak256(creator, nonce)` with the same creator and nonces;
+they are different invoices on a different contract.)
+
+Final state (independent re-read): `escrowTotal` = 1,000,000 (B.7),
+`bondTotal` = 100,000 (B.7), `escrowBalance` = 1,100,000, `solvencyOk()` = true.
+Final mock balances (independent re-read): deployer 1,001,550,000, buyer
+997,550,000, judge 999,800,000, agent 0 — sums with the contract's 1,100,000
+to exactly the 3,000,000,000 total supply (money-in == money-out on every
+path).
+
+### B.10 — Live flows on the bridged-USDC instance (Route A, 1 Dec 2026 ~06:3x WIB)
+
+Run by `contracts/script/LiveFlowsBridged.s.sol` (24 txs, blocks 36,447,506–
+36,447,546). Statuses verified twice: by the script's on-chain asserts
+during execution, and by an independent `statusOf` re-read afterwards.
+Status codes: 0 Open, 1 Paid, 2 Disputed, 3 Released, 4 Refunded,
+5 Cancelled. All amounts are bridged USDC in RAW units (1,000,000 = 1 USDC;
+the token reports 18 decimals but raw amounts are 1:1 with Sepolia USDC).
+B.2/B.4 are SKIPPED by design — the bridged token has no EIP-3009 (see
+§A.3); they remain live-proven on the mock instance (§B.9).
+
+| Flow | Invoice | Tx | Block |
+|---|---|---|---|
+| B.1 create (1.00) | `0x2a9e0a07…` | `0xbfb3eeaaec5ca2f0ab6a4cb56e5e4b5ff80471de34229ca9eb708f760bc39da9` | 36,447,511 |
+| B.1 pay | | `0xc9180f153b39c039c51135514f30801bc1af0430d1f04e33465792917eed3e6c` | 36,447,512 |
+| B.1 confirmDelivery → Released | | `0x145167530c57e6fb7632e2f778c17462b36223259c2801365d4fa576dec35198` | 36,447,514 |
+| B.2 gasless pay | | **SKIPPED — no EIP-3009 on bridged token** | — |
+| B.3 registerAgent ("demo-agent", limit 5.00, 30d) | | `0xdd0990e9fdd4765bea54f1e75f109d31f77e487ca9734d33c777f26f53c6c711` | 36,447,516 |
+| B.3 create (0.75) | `0x0138e03e…` | `0x870d997bc39e65379f5b9b9bd8025d7e21abc899908abfb28272ef69c5201413` | 36,447,518 |
+| B.3 payAsAgent → Paid | | `0x17726cc503e590b783fceb349a492d42b0ef0bdecfe8f275d0017c2e8734e2cb` | 36,447,520 |
+| B.3 confirmDelivery → Released | | `0x16ff6012d3b533b6e51f3d4a8bcc89e432b906802e22ca0269af5a3c214c6a9f` | 36,447,522 |
+| B.4 agent gasless | | **SKIPPED — no EIP-3009 on bridged token** | — |
+| B.5 create (0.40) | `0x72e9ae82…` | `0x26fd925b29467421b0044830888c06865ef435f0168deba3eb0d4db2dd6bc697` | 36,447,524 |
+| B.5 pay | | `0xcb188d0e6b0df9f885cd74bd5d26c6e172ddc1d5a9dc8bd142d071dd17ac2524` | 36,447,526 |
+| B.5 refund → Refunded | | `0x9ccd860e40879fd46a0cabdd60a7499eda6e3a32aabc5bcf7c5595ee8cf06787` | 36,447,528 |
+| B.6 create (0.30) | `0x6db76fbf…` | `0x1b5f4ecd86d43faf4fece0db76ddb9cbb0ba2a0a7516a8904b157e81c9ff9d4a` | 36,447,529 |
+| B.6 cancelInvoice → Cancelled | | `0xfff41ceeddac89ae1aee01efce1f3556ee98bba8985931a11c259ddd52c80959` | 36,447,531 |
+| B.7 create (1.00) | `0x46a62840…` | `0x0459e9a67712418bd7519bd0edde9285e52e29a3c4bed69ad1198c39c2ae2bc1` | 36,447,532 |
+| B.7 pay | | `0xb8d0778f1a5ab739c112e4b228b9fcb5d5cc80c22b33979c3f9ba29154165787` | 36,447,534 |
+| B.7 openDispute → Disputed | | `0x7412b010929408f9f263881ccdf1b9c25d2c9b27ba1f1cbde1954bd2a6207ecf` | 36,447,536 |
+| B.7 ruleDispute (Release, bond 100,000) | | `0xe6214d69cbe1df0fc28248d897b4370522a7956033e94c266356a5dea309f9b1` | 36,447,537 |
+| B.7 executeRuling | | **PENDING — callable after 3 Dec 2026 06:33:56 WIB** (`appealUntil` 1796254436) | — |
+| B.8 create (1.00) | `0xf36dbf0e…` | `0x421c89484de3a4fd67e80aadadcd8ff516ad40f2d61caae7a4c3c9895e26c8f4` | 36,447,539 |
+| B.8 pay | | `0x42ddaa97087638a57beef659ae6b0620e5ab5c8c12f96bb35b4ce4e508005818` | 36,447,540 |
+| B.8 openDispute → Disputed | | `0xb5e8068ca429a40c023b35cb8bcea75ff2e489688a9a5c1ffd3c73fa8b34fed7` | 36,447,542 |
+| B.8 ruleDispute (Refund, bond 100,000) | | `0x09364579e7b0f86e778ae406edfa73f510cc22000d2921e000a82ba9b37dce03` | 36,447,544 |
+| B.8 appeal → Refunded (bond slashed) | | `0xf516bf88a754ba5729920ce9f071b5251030fde29b9a06527253edbc188ce0d8` | 36,447,546 |
+
+One-time approvals (to the bridged instance, blocks 36,447,506–509):
+buyer 5.00 `0xb17a85a2…`, judge 1.00 `0x0bd81c05…`, deployer 5.00 `0x03b1f440…`.
+
+Full invoice IDs: B.1 `0x2a9e0a07fdd85aac116c03649045d335fef31587e48eda1c722fa1f3815e5d17`,
+B.3 `0x0138e03eca3d4f451bbe8816bcc0d1b567547d3ab8d994e5eb657a0d0e4f092b`,
+B.5 `0x72e9ae82e46d975061c8c6c44a524582a623a5f4d2900ce9ba727c2508c2037c`,
+B.6 `0x6db76fbf1e232f363e9d9077a1ea15fa1f37422ff003e2b7a64a619b43d4f91c`,
+B.7 `0x46a6284085e3abb6116db35a738da6321953554d1497c005d1ad4eb972690155`,
+B.8 `0xf36dbf0e9d73866bcb29c97c02540efed368733e0cf93445a231230ff386cc9a`.
+(Note: B.1/B.3 invoice IDs coincide with the primary instance's demo invoices
+— `invoiceId = keccak256(creator, nonce)` with the same creator and nonces;
+they are different invoices on a different contract.)
+
+Final state (independent re-read): `escrowTotal` = 1,000,000 (B.7),
+`bondTotal` = 100,000 (B.7), `escrowBalance` = 1,100,000, `solvencyOk()` = true.
+Final bridged balances (independent re-read): deployer 5,050,000, buyer
+3,050,000, judge 800,000, agent 0 — sums with the contract's 1,100,000 to
+exactly the 10,000,000 total supply (money-in == money-out on every path).
+The slashed B.8 bond (100,000) splits 50,000 to the payer and 50,000 to the
+creator, matching the mock run's accounting.
 
 ## C. HSP integration status
 
