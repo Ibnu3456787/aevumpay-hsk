@@ -1,0 +1,10 @@
+# dependencies
+node_modules/
+# next.js
+.next/
+out/
+# local env (may hold RELAYER_PRIVATE_KEY — never commit)
+.env.local
+.env*.local
+# misc
+*.tsbuildinfo

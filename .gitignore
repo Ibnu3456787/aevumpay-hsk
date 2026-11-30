@@ -1,0 +1,16 @@
+# secrets — never commit
+keys/
+hsp/keys/merchant_private_key.pem
+**/.env.local
+**/.env*.local
+# deps / build
+**/node_modules/
+web/.next/
+web/out/
+# foundry artifacts (rebuildable)
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+# misc
+**/*.tsbuildinfo
+.DS_Store

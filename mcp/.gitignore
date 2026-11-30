@@ -1,0 +1,17 @@
+# Build output
+dist/
+node_modules/
+
+# Secrets — NEVER commit keys, seed phrases, or .env files
+.env
+.env.*
+*.key
+*.pem
+keys/
+**/deployer.json
+**/*private*key*
+**/*seed*.json
+
+# Editor / OS
+.DS_Store
+*.log
