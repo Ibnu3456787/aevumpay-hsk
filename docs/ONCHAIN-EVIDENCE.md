@@ -633,3 +633,16 @@ mirroring the web fold/rules/formulas in `mcp/src/reputationIndex.ts`
 bad merchant `disputesLost` 2 and merchant score **380** (identical to web);
 blocklisted payer → `block`; bad merchant → `block`; buyer → deployer →
 `warn`. Read-only tools; no private key required.
+
+### E.6 Production verification (Vercel, commit 097e085)
+
+Pushed to `github.com/Ibnu3456787/aevumpay-hsk` (commit
+`097e08504dd3c778505ca38e552509a409cb344a`); Vercel redeployed and serves
+`/console`, `/api/x402/call`, `/api/risk`, `/api/reputation` (all HTTP 200).
+Production proofs (`web/scripts/prod-proofs.mjs`, run twice, both PASS):
+
+| Check | Result |
+|---|---|
+| Pay-per-call on production (buyer → chain-report) | Invoice `0x6ad38362342be083184fa9cbeaab13f80b31077528cba2b2c690738acaaa218a` (create tx `0xdc5f6f70…`); settlement tx `0x9ae142723acde3dc19b6e9205c34caa0ea2545c07404ed89c9bb61748c24c7c4` (block 36,476,132) with risk `warn` attached; result reported block 36,476,132 + solvencyOk true; confirmDelivery tx `0x661a61c5…` (block 36,476,135) → `statusOf` 3 (Released) |
+| Block on production (blocklisted payer → chain-report) | Invoice `0x47efc2ede67be63558c313ab922b34aa25c8226d6c1a18aaca9cbfae9c8dbacb` (create tx `0x239dc561…`); HTTP 403 "Payer is on the operator blocklist."; `statusOf` 0 (Open), `authorizationState` false — no settlement tx sent |
+| Reputation on production | Bad merchant 380/D (breakdown base 500, disputesLost −120); deployer overall 505/C; solvency escrowTotal 1,000,000 + bondTotal 100,000 = escrowBalance 1,100,000, solvencyOk true; index block 36,476,140; totals 51 invoices / 23 released / 17,300,000 settled volume across instances |
