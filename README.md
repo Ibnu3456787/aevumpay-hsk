@@ -19,6 +19,42 @@ escrow and bonded-judge disputes on HSK Chain testnet (chain 133), plus an HSP
 4. **Agent payments** — ERC-8004-style registry, per-agent spend limit + expiry, instant revoke; human + agent gasless EIP-3009 (relayer submits, payer only signs).
 5. **HSP checkout** — hosted x402 Cart Mandate (ES256K JWT + HMAC-SHA256 QA API). Code-complete and offline-tested; **not live** until merchant onboarding completes.
 6. **MCP server** — 7 tools (`create_invoice`, `pay_invoice`, `pay_as_agent`, `get_invoice`, `list_invoices`, `register_agent`, `dispute_invoice`) for AI agents to use the contract directly.
+7. **x402 agent payments** — `GET /api/x402/invoice/<invoiceId>` answers HTTP 402 with payment requirements; an agent signs an EIP-3009 authorization and retries with an `X-PAYMENT` header; the server settles into escrow and returns the settlement receipt. Live-proven on testnet (see below).
+
+## x402 agent payments
+
+An AI agent with a wallet but no gas can pay any AevumPay invoice over plain HTTP:
+
+```
+agent ── GET /api/x402/invoice/<invoiceId> ──────────────▶ AevumPay (web)
+      ◀── 402 + accepts[] (exact amount, asset, payTo = escrow contract,
+      │        EIP-712 domain + invoice-bound nonce in `extra`)
+agent signs ReceiveWithAuthorization (EIP-3009 typed data from `extra`)
+agent ── GET … with X-PAYMENT: base64({signature, authorization}) ──▶
+server verifies signature + invoice binding + unused nonce, simulates,
+       submits payWithAuthorization (relayer pays gas) ──▶ HSK testnet
+      ◀── 200 + X-PAYMENT-RESPONSE (settlement tx) — invoice is Paid (escrow)
+payer confirms delivery ──▶ Released to the merchant (same as every AevumPay payment)
+```
+
+Try it against the live proof invoice (mock instance, 0.25 MockUSDC, open until 8 Dec):
+
+```bash
+curl -i "https://aevumpay-hsk.vercel.app/api/x402/invoice/0x6adbf0d2831caed59e3a3cdb5d3f6ad5fe27c00e38b05ac912074dea62015eeb?instance=mock"
+# → HTTP 402 with the payment requirements
+
+# pay it with the example agent client (needs MockUSDC, no gas):
+PAYER_PRIVATE_KEY=0x… node web/scripts/x402-pay.mjs \
+  0x6adbf0d2831caed59e3a3cdb5d3f6ad5fe27c00e38b05ac912074dea62015eeb \
+  --base https://aevumpay-hsk.vercel.app --instance mock
+```
+
+Details:
+
+- **Instances.** `?instance=mock|primary|bridged` pins one deployment; without it the endpoint discovers which instance holds the invoice. The settlement token is always read from that instance's own `token()`. The primary instance (official testnet USDC) serves identical 402 requirements today and settles through the identical code path the moment its USDC is funded; the mock instance is where settlement is live-proven. The bridged-USDC token has no EIP-3009, so the endpoint says so plainly instead of failing obscurely.
+- **Two documented differences from vanilla x402 exact-EVM**, both forced by invoice escrow: the authorization type is `ReceiveWithAuthorization` (only the payee contract can submit it), and `payTo` is the escrow contract, not the merchant. The signed nonce must be `authorizationNonce(invoiceId)`, binding each authorization to one invoice on one instance.
+- **Safety rails** mirror the gasless relay: amount read from chain, invoice must be Open, signature verified against the token's EIP-712 domain before anything is sent, nonce must be unused (replay-proof on-chain), simulated first, rate limits + daily cap. A bad signature re-issues the 402 and sends nothing.
+- **Proof:** `web/scripts/x402-e2e.mjs` runs the whole flow against testnet; tx hashes in `docs/ONCHAIN-EVIDENCE.md` §D. Settlement requires `RELAYER_PRIVATE_KEY` on the server (same env contract as `/api/relay`); without it the endpoint still serves 402 requirements and declines settlement honestly.
 
 ## Layout
 
@@ -30,13 +66,14 @@ escrow and bonded-judge disputes on HSK Chain testnet (chain 133), plus an HSP
 | `mcp/` | MCP server (Node + TypeScript, ethers v6, stdio) |
 | `web/` | Next.js dashboard (port of the QDay Aevum Pay web app) |
 
-## Status (30 Nov ~23:40 WIB)
+## Status (1 Dec 2026)
 
-- ✅ Contract deployed + verified; `createInvoice` live-proven (2 demo invoices on-chain, blocks 36,433,035 / 36,433,042).
+- ✅ Contract deployed + verified on three instances (primary official-USDC, mock, bridged — see `docs/ONCHAIN-EVIDENCE.md` §A).
+- ✅ Live flows: mock instance 8/8 (incl. gasless EIP-3009 B.2/B.4), bridged instance 6/8 (its token has no EIP-3009). Primary-instance flows await official testnet USDC funding.
+- ✅ x402 agent payments: endpoint live-proven end-to-end on testnet (402 → settle → Paid → Released; bad signature rejected with no tx; replay settles nothing twice) — §D of the evidence doc.
 - ✅ HSP modules: 16/16 offline tests (crypto cross-checked vs `openssl`).
 - ✅ MCP: builds, read tools live-verified (`list_invoices` total = 2).
-- ✅ Web: `npm run build` passes, all 8 routes HTTP 200 in production smoke test.
-- ⚠️ **BLOCKER: deployer holds 0 testnet USDC** — pay / release / agent-pay / dispute live flows (B.1–B.8) are UNTESTED until USDC is funded. Faucet USDC option unverified; parent to check `https://faucet.hskchain.net/faucet`.
+- ✅ Web: `npm run build` passes; live demo at https://aevumpay-hsk.vercel.app.
 - ❌ Live HSP QA payment: UNTESTED — needs onboarding invite (draft at `~/workspace/hsk-hackathon/hsp-onboarding-draft.md`, DRAFT ONLY, never sent).
 
 ## Secrets

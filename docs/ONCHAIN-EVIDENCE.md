@@ -294,5 +294,56 @@ Agent used on camera: demo-bot-2 `0x271aca6354C601e66b065e351Ea6E99DF828b021` (l
 | Merchant keypair (ES256K) | ✅ Generated 30 Nov; public key in `hsp-onboarding-draft.md`, private key mode 600 at `hsp/keys/merchant_private_key.pem` (never committed) |
 | HSP onboarding draft | ✅ `~/workspace/hsk-hackathon/hsp-onboarding-draft.md` (DRAFT ONLY, never sent) |
 | MCP server (7 tools) | ✅ Built + tested (see `mcp/`); read tools live-verified (`list_invoices` total = 2, `get_invoice` live read); write tools UNTESTED (no USDC, no write attempted) |
-| Web dashboard (Next.js) | ✅ Ported + built (see `web/`); `npm run build` passes; all 8 routes return HTTP 200 in production smoke test; relay `GET /api/relay?chainId=133` returns `{"enabled":false}` (no relayer key — expected) |
+| Web dashboard (Next.js) | ✅ Ported + built (see `web/`); `npm run build` passes; live at https://aevumpay-hsk.vercel.app; `/api/relay` + `/api/x402/invoice/<id>` routes included (settlement needs `RELAYER_PRIVATE_KEY` set on the deployment) |
 | Live HSP QA payment | ❌ UNTESTED — needs merchant onboarding invite (see `hsp-onboarding-draft.md`); NOT claimed |
+
+## D. x402 agent payments (1 Dec 2026)
+
+`GET /api/x402/invoice/<invoiceId>` implements the x402 pattern for invoice payment:
+402 + `accepts[]` requirements (scheme `exact`, network `hsk-testnet`, asset read from the
+instance's own `token()`, `payTo` = the AevumPayHSK escrow contract, EIP-712 domain +
+invoice-bound nonce in `extra`); the agent retries with a base64 `X-PAYMENT` header
+carrying a signed EIP-3009 `ReceiveWithAuthorization`; the server verifies the signature
+against the token domain, checks the invoice binding + unused nonce, simulates, settles
+via `payWithAuthorization` (relayer `0x8080274Ecf4B287C47b7928349799BD4C334b8D1` pays gas),
+and answers 200 with an `X-PAYMENT-RESPONSE` settlement receipt. No contract changes.
+Reproduce with `web/scripts/x402-e2e.mjs` (full proof) or `web/scripts/x402-pay.mjs`
+(example agent client).
+
+### D.1 — End-to-end proof (mock instance, 0.75 MockUSDC)
+
+Invoice `0x10303ce22bb1b1486c75de61cc8d7e956ebba19ca26103d0b161d8fafb4411c7`, payer = buyer
+`0x59b684FfF7cd66073cC83685C91Fe2C767329901`:
+
+| Step | Tx | Block | Verified |
+|---|---|---|---|
+| createInvoice | `0xadebef15f7c2863a67b5a83961cc16d07d57eebb7d02c2d5d56d8ae527fbebe2` | 36,468,079 | statusOf = 0 (Open) |
+| GET (no header) | — | — | HTTP 402, `maxAmountRequired` 750000, asset MockUSDC, nonce `0x154aa5aa…` |
+| GET discovery (no `?instance=`) | — | — | HTTP 402, instance resolved to `mock` |
+| GET + X-PAYMENT → settlement (`payWithAuthorization`, sent by relayer) | `0xfc8d1e59aeda262c21908a06fd8983abdf60d99a25c5f3f69137f62b2dc83e3b` | 36,468,086 | HTTP 200 + `X-PAYMENT-RESPONSE`; statusOf = 1 (Paid); buyer −750,000, escrow +750,000 (cast-verified); `authorizationState(buyer, nonce)` = true |
+| Replay same X-PAYMENT | — | — | HTTP 200 paid-state body; buyer balance unchanged (no second settlement) |
+| confirmDelivery | `0xe216ca12e9d1f234eba7e0a637b083df59463ca4a354f7b01670f5e18a8e633a` | 36,468,091 | statusOf = 3 (Released); creator +750,000 |
+
+### D.2 — Bad signature rejected, example client settles (mock instance)
+
+Invoice `0xa7a32b5180a8be2ac195438b3121fc584b7fdde09e5afda83d02d81b40158316` (create
+`0xe2d33ec4cec598146ac3b6239532ddbc1a0b67c99db28c1a890ea664e792256b`, block 36,468,094):
+
+| Step | Result |
+|---|---|
+| X-PAYMENT signed by judge key claiming buyer as `from` | HTTP 402 re-issued ("Signature does not verify…"); **no transaction sent**; statusOf still 0; buyer balance unchanged |
+| `web/scripts/x402-pay.mjs` (buyer key) | HTTP 200, settlement `0x685d01834f9e931790a6328a8aaa345489f3842348de80a24bbc5f0db47507ba` (block 36,468,115) → Paid |
+| confirmDelivery | `0x435f3773bdbe204810fc43797de5bc11415ad296b668b9ad084b3d946cc3f37e` (block 36,468,139) → Released |
+
+### D.3 — Live-proof invoices (left Open for judges)
+
+| Instance | Invoice | Amount | Create tx | Endpoint behavior |
+|---|---|---|---|---|
+| mock | `0x6adbf0d2831caed59e3a3cdb5d3f6ad5fe27c00e38b05ac912074dea62015eeb` | 0.25 MockUSDC | `0x59d4129b13450a13bfccd0e35e97195356078282806fe07e22d743b4e84c1f57` (36,468,121) | 402 with MockUSDC requirements; settles end-to-end (D.1/D.2 path) |
+| primary | `0x72e9ae82e46d975061c8c6c44a524582a623a5f4d2900ce9ba727c2508c2037c` | 0.50 USDC | `0x30f687af3b7ff0088c1b1552d486e4480870e9e574b8b05168b37f3d9cf25fe4` (36,468,123) | 402 with official-USDC requirements (asset `0x8FE3…53c6`, EIP-3009 probe true); settlement activates when a payer holds official testnet USDC — identical code path |
+
+Honest limits: settlement on the live deployment needs `RELAYER_PRIVATE_KEY` configured
+(same env contract as `/api/relay`); without it the endpoint serves 402 requirements and
+declines settlement with a 503. The bridged instance's token has no EIP-3009 — the
+endpoint reports that in the 402 body (`extra.eip3009: false`) and refuses settlement.
+No HSP live payment is claimed anywhere in this section.

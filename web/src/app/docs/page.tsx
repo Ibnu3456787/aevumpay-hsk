@@ -107,6 +107,23 @@ export default function DocsPage() {
         </section>
 
         <section>
+          <h2>x402 agent payments (HTTP 402)</h2>
+          <p style={{ color: "var(--text-2)", lineHeight: 1.65 }}>
+            An AI agent with a wallet but no gas can pay an invoice over plain HTTP: <code>GET /api/x402/invoice/&lt;invoiceId&gt;</code>{" "}
+            answers <strong>HTTP 402</strong> with payment requirements (exact amount, asset, escrow contract as <code>payTo</code>, and the
+            EIP-712 domain + invoice-bound nonce in <code>extra</code>). The agent signs an EIP-3009 <code>ReceiveWithAuthorization</code>{" "}
+            and retries with an <code>X-PAYMENT</code> header; the server verifies the signature and invoice binding, simulates, settles
+            into escrow via <code>payWithAuthorization</code>, and returns 200 with an <code>X-PAYMENT-RESPONSE</code> settlement receipt.
+            Replays settle nothing twice (the nonce is consumed on-chain), and a bad signature re-issues the 402 without sending anything.
+            Try it:{" "}
+            <code>curl -i "https://aevumpay-hsk.vercel.app/api/x402/invoice/0x6adbf0d2831caed59e3a3cdb5d3f6ad5fe27c00e38b05ac912074dea62015eeb?instance=mock"</code>{" "}
+            — or pay it with the example agent client, <code>web/scripts/x402-pay.mjs</code> in the repo. Settlement is live-proven on the
+            mock instance (tx hashes in <code>ONCHAIN-EVIDENCE.md</code> §D); the primary instance serves identical requirements and settles
+            through the same code path once its official testnet USDC is funded.
+          </p>
+        </section>
+
+        <section>
           <h2>HSP checkout (coming after onboarding)</h2>
           <p style={{ color: "var(--text-2)", lineHeight: 1.65 }}>
             AevumPay HSK also integrates HashKey Smart Payment (HSP): the same invoice can be checked out through a hosted x402 Cart
@@ -143,6 +160,7 @@ export default function DocsPage() {
                 <tr><th scope="row">AI agent registry (ERC-8004-style)</th><td>Yes</td><td>Partial</td><td>—</td></tr>
                 <tr><th scope="row">Agent spend limit + expiry + instant revoke</th><td>Yes</td><td>—</td><td>—</td></tr>
                 <tr><th scope="row">Gasless EIP-3009 (human + agent)</th><td>Yes</td><td>—</td><td>Yes</td></tr>
+                <tr><th scope="row">x402 HTTP 402 agent payments</th><td>Yes</td><td>—</td><td>Yes</td></tr>
                 <tr><th scope="row">Live activity feed from contract events</th><td>Yes</td><td>—</td><td>—</td></tr>
                 <tr><th scope="row">Solvency checkable on-chain</th><td>Yes</td><td>—</td><td>—</td></tr>
               </tbody>
