@@ -11,6 +11,7 @@ import {
   paymentResponseHeader,
   readInvoiceState,
   settleX402Payment,
+  verifyX402Payment,
   STATUS_LABELS,
   X402_NETWORK,
   X402_VERSION,
@@ -21,6 +22,7 @@ import {
 } from "@/lib/x402";
 import { createServiceInvoice, isServiceMemo, serviceById, serviceCatalog, type ServiceDef } from "@/lib/services";
 import { evaluatePaymentRisk, merchantRiskPreview } from "@/lib/risk";
+import { approvalMessage, approvalSoftLimit, createApproval } from "@/lib/approvals";
 
 /**
  * Pay-per-call x402 services — metering with escrow + dispute protection.
@@ -257,6 +259,43 @@ async function handle(req: Request, params: Promise<{ service: string }>) {
         invoiceId,
       },
       403,
+    );
+  }
+
+  // Approval queue: payments above the soft limit pause for owner approval
+  // (service prices are below the default limit; the hook keeps the rail
+  // uniform if prices or the limit change).
+  if (state.amount > approvalSoftLimit()) {
+    const verified = await verifyX402Payment({ net, state, invoiceId, payment: parsed.payment });
+    if (!verified.ok) {
+      if (verified.status === 422) return paymentRequired(verified.error, { risk });
+      return json({ x402Version: X402_VERSION, error: verified.error, risk, accepts: [requirements], invoiceId }, verified.status);
+    }
+    const approval = await createApproval({
+      net,
+      invoiceId,
+      instance: state.instance.key,
+      payer,
+      merchant: state.creator,
+      amount: state.amount,
+      payment: parsed.payment,
+      resource: url.toString(),
+    });
+    return json(
+      {
+        approvalRequired: true,
+        approvalId: approval.id,
+        approveUrl: `/api/approvals/${approval.id}`,
+        approver: approval.approver,
+        approverKind: approval.approverKind,
+        expiresAt: new Date(approval.expiresAt).toISOString(),
+        message: approvalMessage(approval),
+        note: "Payment verified and held for owner approval. After approval settles, re-request this call with the same X-PAYMENT header to receive the result.",
+        risk,
+        accepts: [requirements],
+        invoiceId,
+      },
+      202,
     );
   }
 

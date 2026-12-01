@@ -358,20 +358,23 @@ export type SettleResult =
   | { ok: true; transaction: Hex; payer: Address; statusAfter: number }
   | { ok: false; status: number; error: string };
 
+export type VerifyResult = { ok: true; payer: Address } | { ok: false; status: number; error: string };
+
 /**
- * Verifies an x402 payment against the chain and settles it via payWithAuthorization.
- * Every check fails closed with a 4xx; nothing is broadcast until the signature, the
- * invoice binding, and a full simulation have all passed.
+ * Verifies an x402 payment against the chain WITHOUT broadcasting: binding
+ * checks, EIP-712 signature recovery, replay check, fresh status read, and a
+ * full payWithAuthorization simulation. Used directly by the approval queue
+ * (hold → owner approves → settle) and as the first half of settlement.
  */
-export async function settleX402Payment(args: {
+export async function verifyX402Payment(args: {
   net: Network;
   state: InvoiceState;
   invoiceId: Hex;
   payment: X402Payment;
-}): Promise<SettleResult> {
+}): Promise<VerifyResult> {
   const { net, state, invoiceId, payment } = args;
   const { authorization: auth, signature } = payment;
-  const bad = (error: string, status = 422): SettleResult => ({ ok: false, status, error });
+  const bad = (error: string, status = 422): VerifyResult => ({ ok: false, status, error });
 
   if (!state.eip3009) {
     return bad("This invoice's asset does not implement EIP-3009, so x402 settlement is unavailable for it. Pay via the standard (approve + pay) flow instead.");
@@ -428,6 +431,45 @@ export async function settleX402Payment(args: {
   if (Number(status) !== 0) {
     return bad(`Invoice is ${STATUS_LABELS[Number(status)] ?? "not Open"} and can no longer be paid.`, 409);
   }
+
+  // Full simulation (sender-independent: the escrow contract is the token's
+  // counterparty either way). Simulate as the relayer when configured.
+  try {
+    const { v, r, s, yParity } = parseSignature(signature);
+    const vNum = v !== undefined ? Number(v) : 27 + (yParity ?? 0);
+    await client.simulateContract({
+      account: x402Relayer() ?? auth.from,
+      address: state.instance.address,
+      abi: aevumPayAbi,
+      functionName: "payWithAuthorization",
+      args: [invoiceId, auth.from, auth.validAfter, auth.validBefore, vNum, r, s],
+    });
+  } catch (e) {
+    return bad(explain(e));
+  }
+  return { ok: true, payer: auth.from };
+}
+
+/**
+ * Verifies an x402 payment against the chain and settles it via payWithAuthorization.
+ * Every check fails closed with a 4xx; nothing is broadcast until the signature, the
+ * invoice binding, and a full simulation have all passed.
+ */
+export async function settleX402Payment(args: {
+  net: Network;
+  state: InvoiceState;
+  invoiceId: Hex;
+  payment: X402Payment;
+}): Promise<SettleResult> {
+  const { net, state, invoiceId, payment } = args;
+  const { authorization: auth, signature } = payment;
+  const bad = (error: string, status = 422): SettleResult => ({ ok: false, status, error });
+
+  const verified = await verifyX402Payment(args);
+  if (!verified.ok) return verified;
+
+  const transport = http();
+  const client = createPublicClient({ chain: net.chain, transport });
 
   const account = x402Relayer();
   if (!account) {

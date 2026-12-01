@@ -16,6 +16,7 @@ const links = [
   { href: "/agents", label: "Agents" },
   { href: "/activity", label: "Activity" },
   { href: "/console", label: "Console" },
+  { href: "/verify", label: "Verify" },
   { href: "/docs", label: "Docs" },
 ];
 

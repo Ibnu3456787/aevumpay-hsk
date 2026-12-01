@@ -8,6 +8,7 @@ import {
   paymentRequirements,
   paymentResponseHeader,
   settleX402Payment,
+  verifyX402Payment,
   STATUS_LABELS,
   X402_NETWORK,
   X402_VERSION,
@@ -17,6 +18,7 @@ import {
   type InvoiceState,
 } from "@/lib/x402";
 import { evaluatePaymentRisk, merchantRiskPreview } from "@/lib/risk";
+import { approvalMessage, approvalSoftLimit, createApproval } from "@/lib/approvals";
 
 /**
  * x402 agent payments for one AevumPay invoice.
@@ -149,6 +151,40 @@ async function handle(req: Request, params: Promise<{ invoiceId: string }>) {
         accepts: [requirements],
       },
       403,
+    );
+  }
+
+  // Approval queue: payments above the soft limit pause for owner approval.
+  if (state.amount > approvalSoftLimit()) {
+    const verified = await verifyX402Payment({ net, state, invoiceId, payment: parsed.payment });
+    if (!verified.ok) {
+      if (verified.status === 422) return paymentRequired(verified.error, { risk });
+      return json({ x402Version: X402_VERSION, error: verified.error, risk, accepts: [requirements] }, verified.status);
+    }
+    const approval = await createApproval({
+      net,
+      invoiceId,
+      instance: state.instance.key,
+      payer,
+      merchant: state.creator,
+      amount: state.amount,
+      payment: parsed.payment,
+      resource: url.toString(),
+    });
+    return json(
+      {
+        approvalRequired: true,
+        approvalId: approval.id,
+        approveUrl: `/api/approvals/${approval.id}`,
+        approver: approval.approver,
+        approverKind: approval.approverKind,
+        expiresAt: new Date(approval.expiresAt).toISOString(),
+        message: approvalMessage(approval),
+        note: "Payment verified and held for owner approval. Nothing was settled yet; the invoice remains Open. Approve with an EIP-191 signature over `message` POSTed to `${approveUrl}/approve`.",
+        risk,
+        accepts: [requirements],
+      },
+      202,
     );
   }
 

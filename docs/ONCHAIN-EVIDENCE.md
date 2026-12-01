@@ -646,3 +646,50 @@ Production proofs (`web/scripts/prod-proofs.mjs`, run twice, both PASS):
 | Pay-per-call on production (buyer → chain-report) | Invoice `0x6ad38362342be083184fa9cbeaab13f80b31077528cba2b2c690738acaaa218a` (create tx `0xdc5f6f70…`); settlement tx `0x9ae142723acde3dc19b6e9205c34caa0ea2545c07404ed89c9bb61748c24c7c4` (block 36,476,132) with risk `warn` attached; result reported block 36,476,132 + solvencyOk true; confirmDelivery tx `0x661a61c5…` (block 36,476,135) → `statusOf` 3 (Released) |
 | Block on production (blocklisted payer → chain-report) | Invoice `0x47efc2ede67be63558c313ab922b34aa25c8226d6c1a18aaca9cbfae9c8dbacb` (create tx `0x239dc561…`); HTTP 403 "Payer is on the operator blocklist."; `statusOf` 0 (Open), `authorizationState` false — no settlement tx sent |
 | Reputation on production | Bad merchant 380/D (breakdown base 500, disputesLost −120); deployer overall 505/C; solvency escrowTotal 1,000,000 + bondTotal 100,000 = escrowBalance 1,100,000, solvencyOk true; index block 36,476,140; totals 51 invoices / 23 released / 17,300,000 settled volume across instances |
+
+### E.7 Evidence bundles + independent verification
+
+`GET /api/evidence/<invoiceId>?instance=primary|mock|bridged` exports a
+self-contained JSON audit bundle: invoice fields, the full event timeline
+with block timestamps, a solvency snapshot (`escrowTotal`, `bondTotal`,
+token `balanceOf(contract)`, `solvencyOk`, `statusOf` at export), creator /
+payer reputation and risk snapshots, `cast` verification commands, and a
+SHA-256 checksum over the bundle's canonical JSON (sorted keys, checksum
+excluded). Verification re-reads the chain independently — `/verify` page
+(browser) and `web/scripts/verify-bundle.mjs` (CLI) run identical checks:
+checksum, creator/amount/judge/memo/payer vs `invoiceOf`, status vs
+`statusOf`, snapshot internal consistency, live solvency invariant, and a
+successful receipt at the stated block for every timeline tx.
+
+Proofs (local production build; production re-verified in §E.9):
+
+| Bundle | Checks | Result |
+|---|---|---|
+| Warn-path invoice `0x5ab067b4…` (Released) | 12 | All PASS — checksum untampered; timeline InvoiceCreated (36,475,625) → Paid (36,475,630) → Released (36,475,633); solvency 1,000,000 + 100,000 = 1,100,000 |
+| Bad-merchant staging invoice `0x0701a28d…` (Refunded via appeal) | 14 | All PASS — 5-event timeline incl. DisputeOpened (36,475,604), DisputeRuled (36,475,606), DisputeAppealed (36,475,608); statusOf 4 |
+| Tampered bundle (amount edited 100000 → 999999) | — | Checksum FAIL + amount FAIL — tampering detected before/without trusting the file |
+
+### E.8 Approval queue (owner approval above a soft limit)
+
+x402 payments above the soft limit (`APPROVAL_SOFT_LIMIT_USDC`, default
+2,000,000 raw = 2.00 USDC) are fully verified first (signature, binding,
+replay, simulation — `verifyX402Payment`), then held: HTTP 202 with an
+approval id, approver, expiry (10 min), and the EIP-191 message
+`AevumPay approval <id> <invoiceId> <amountRaw>`. The approver is the agent's
+owner when the payer is a registered agent (`agentOf` on the settling
+instance), otherwise the payer. `POST /api/approvals/<id>/approve` with the
+approver's signature settles; `/reject` settles nothing. Holds live in
+server memory (same pattern as the relayer rate limits); the held
+authorization is unsubmitted, so no funds move while pending. Proof script:
+`web/scripts/approval-proofs.mjs`.
+
+| Case | Flow | Verified |
+|---|---|---|
+| Agent payment held → owner approves → settled | demo-agent `0x718EA92E…` (owner = deployer, funded 3.00 USDC) pays deployer invoice `0x135a4cae…` (2.50 USDC, create tx `0x4e352670…`) via x402 | HTTP 202, `approverKind: agent-owner`, approver = deployer; invoice Open while held; wrong-signer (buyer) approval → HTTP 403; deployer signature → settlement tx `0x1d62219b9f549b1b1c4dc050fda8d582a3a1e86f5694adde9608430573271008` (block 36,476,525) → Paid; agent confirmDelivery tx `0x62b71cba…` (block 36,476,528) → Released |
+| Held → rejected → no tx | Buyer pays deployer invoice `0x6831d045…` (2.50 USDC, create tx `0x8a72692f…`) via x402 | HTTP 202, `approverKind: payer`; buyer rejects → HTTP 200; `statusOf` 0 (Open); `authorizationState(buyer, nonce)` false; buyer balance unchanged 3,250,000 |
+
+Balances after §E.8: deployer 94,100,000, buyer 3,250,000, agent 500,000
+(deployer funded agent 3.00 + buyer 1.50 for the proofs; the approved 2.50
+released back to the deployer). Regression: the §D mock x402 e2e still
+passes end-to-end after the verify/settle refactor (bad-signature 402
+unchanged).

@@ -179,6 +179,34 @@ export default function DocsPage() {
         </section>
 
         <section>
+          <h2>Evidence bundles + verification</h2>
+          <p style={{ color: "var(--text-2)", lineHeight: 1.65 }}>
+            Every invoice exports a self-contained JSON audit bundle: invoice fields, the full event timeline with block
+            timestamps, a solvency snapshot, reputation/risk snapshots, <code>cast</code> verification commands, and a
+            SHA-256 checksum over the bundle&apos;s canonical JSON. <code>GET /api/evidence/&lt;invoiceId&gt;</code> serves it; the{" "}
+            <Link href="/verify">/verify</Link> page (or <code>web/scripts/verify-bundle.mjs</code>) re-reads the chain
+            independently and checks every field — checksum, <code>invoiceOf</code>/<code>statusOf</code>, the solvency
+            invariant, and a successful receipt at the stated block for each timeline transaction. Tampering with the
+            exported file fails the checksum before chain checks even start (evidence §E.7).
+          </p>
+        </section>
+
+        <section>
+          <h2>Approval queue (owner approval above a soft limit)</h2>
+          <p style={{ color: "var(--text-2)", lineHeight: 1.65 }}>
+            x402 payments above a soft limit (default 2.00 USDC, <code>APPROVAL_SOFT_LIMIT_USDC</code>) pause for owner
+            approval: the signed authorization is fully verified first (signature, binding, replay, simulation), then held
+            with HTTP 202 — nothing settles and the invoice stays Open. The approver is the agent&apos;s owner when the payer
+            is a registered agent, otherwise the payer; approval is an EIP-191 signature over{" "}
+            <code>AevumPay approval &lt;id&gt; &lt;invoiceId&gt; &lt;amount&gt;</code> posted to{" "}
+            <code>/api/approvals/&lt;id&gt;/approve</code> (or clicked in the <Link href="/console">console</Link> approval
+            panel). Rejection sends no transaction. Proven: a 2.50 USDC agent payment held → wrong signer refused (403) →
+            owner approved → settled (<code>0x1d62219b…</code>) → Released; a second held payment rejected with the
+            authorization left unused on-chain (evidence §E.8).
+          </p>
+        </section>
+
+        <section>
           <h2>HSP checkout (coming after onboarding)</h2>
           <p style={{ color: "var(--text-2)", lineHeight: 1.65 }}>
             AevumPay HSK also integrates HashKey Smart Payment (HSP): the same invoice can be checked out through a hosted x402 Cart
@@ -220,6 +248,8 @@ export default function DocsPage() {
                 <tr><th scope="row">Counterparty risk screening + blocklist (403, no tx)</th><td>Yes</td><td>—</td><td>—</td></tr>
                 <tr><th scope="row">Settlement-backed reputation scores</th><td>Yes</td><td>—</td><td>—</td></tr>
                 <tr><th scope="row">Agent Commerce Console (live loop view)</th><td>Yes</td><td>—</td><td>—</td></tr>
+                <tr><th scope="row">Per-invoice evidence bundle + independent verify</th><td>Yes</td><td>—</td><td>—</td></tr>
+                <tr><th scope="row">Owner approval queue above a soft limit</th><td>Yes</td><td>—</td><td>—</td></tr>
                 <tr><th scope="row">Live activity feed from contract events</th><td>Yes</td><td>—</td><td>—</td></tr>
                 <tr><th scope="row">Solvency checkable on-chain</th><td>Yes</td><td>—</td><td>—</td></tr>
               </tbody>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatUnits, isAddress } from "viem";
+import { useAccount, useSignMessage } from "wagmi";
 import { GradeBadge, RiskBadge } from "@/components/RiskBadge";
 import { addressUrl, txUrl } from "@/lib/hsk";
 import { short } from "@/lib/invoice";
@@ -280,8 +281,10 @@ export default function ConsolePage() {
             </div>
           </section>
 
+          <ApprovalsPanel />
+
           <section>
-            <h2 className="section-title">5 · Recent on-chain events</h2>
+            <h2 className="section-title">6 · Recent on-chain events</h2>
             <div className="table-wrap">
               <table>
                 <thead><tr><th>Event</th><th>Instance</th><th>Block</th><th>Transaction</th></tr></thead>
@@ -301,6 +304,101 @@ export default function ConsolePage() {
         </>
       ) : null}
     </main>
+  );
+}
+
+interface ApprovalView {
+  id: string; invoiceId: string; instance: string; payer: string; merchant: string;
+  amount: string; approver: string; approverKind: string; status: string;
+  expiresAt: string; settlementTx: string | null; message: string;
+}
+
+function ApprovalsPanel() {
+  const { address, isConnected } = useAccount();
+  const { signMessageAsync } = useSignMessage();
+  const [approvals, setApprovals] = useState<ApprovalView[]>([]);
+  const [softLimit, setSoftLimit] = useState<string>("");
+  const [note, setNote] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/approvals");
+      if (!res.ok) return;
+      const body = await res.json();
+      setApprovals(body.approvals ?? []);
+      setSoftLimit(body.softLimitRaw ?? "");
+    } catch {
+      /* panel is best-effort */
+    }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const act = useCallback(async (a: ApprovalView, action: "approve" | "reject") => {
+    setBusyId(a.id);
+    setNote(null);
+    try {
+      const signature = await signMessageAsync({ message: a.message });
+      const res = await fetch(`/api/approvals/${a.id}/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ signature }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      setNote(action === "approve" ? `Settled: tx ${body.transaction}` : "Rejected — no transaction sent.");
+      await load();
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : "Action failed.");
+    } finally {
+      setBusyId(null);
+    }
+  }, [load, signMessageAsync]);
+
+  const pending = approvals.filter((a) => a.status === "pending");
+  return (
+    <section>
+      <h2 className="section-title">5 · Approval queue</h2>
+      <p className="section-sub">
+        x402 payments above the soft limit{softLimit ? ` (${usdc(softLimit)})` : ""} pause here for owner approval
+        (the agent&apos;s owner, or the payer). The payment is fully verified first; nothing settles until the
+        approver signs. Rejection sends no transaction. <button className="btn" onClick={() => void load()}>Refresh</button>
+      </p>
+      {note ? <p className="notice">{note}</p> : null}
+      {pending.length === 0 ? (
+        <p className="fine">No payments are waiting for approval.</p>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Amount</th><th>Payer</th><th>Merchant</th><th>Approver</th><th>Expires</th><th>Action</th></tr></thead>
+            <tbody>
+              {pending.map((a) => {
+                const mine = isConnected && address?.toLowerCase() === a.approver.toLowerCase();
+                return (
+                  <tr key={a.id}>
+                    <td>{usdc(a.amount)}</td>
+                    <td><a href={addressUrl(a.payer)} target="_blank" rel="noreferrer">{short(a.payer)}</a></td>
+                    <td><a href={addressUrl(a.merchant)} target="_blank" rel="noreferrer">{short(a.merchant)}</a></td>
+                    <td>{short(a.approver)} ({a.approverKind})</td>
+                    <td>{new Date(a.expiresAt).toLocaleTimeString()}</td>
+                    <td>
+                      <button className="btn" disabled={!mine || busyId === a.id} onClick={() => void act(a, "approve")}>Approve</button>{" "}
+                      <button className="btn" disabled={!mine || busyId === a.id} onClick={() => void act(a, "reject")}>Reject</button>
+                      {!mine ? <span className="fine"> connect as approver</span> : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {approvals.some((a) => a.status !== "pending") ? (
+        <p className="fine">
+          Recent: {approvals.filter((a) => a.status !== "pending").slice(0, 5).map((a) => `${usdc(a.amount)} → ${a.status}${a.settlementTx ? ` (${short(a.settlementTx)})` : ""}`).join(" · ")}
+        </p>
+      ) : null}
+    </section>
   );
 }
 
