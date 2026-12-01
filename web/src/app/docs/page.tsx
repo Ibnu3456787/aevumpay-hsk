@@ -119,8 +119,9 @@ export default function DocsPage() {
             <code>curl -i "https://aevumpay-hsk.vercel.app/api/x402/invoice/0x69bbb3eb600e9ab1d61a1be9717b8229282915ff258f2ad40b36bd67b4607a97?instance=mock"</code>{" "}
             — or pay it with the example agent client, <code>web/scripts/x402-pay.mjs</code> in the repo. Settlement is live-proven on
             this production deployment (settlement tx <code>0x4f147a53…</code> → Paid → Released; full tx table in{" "}
-            <code>ONCHAIN-EVIDENCE.md</code> §D); the primary instance serves identical requirements and settles
-            through the same code path once its official testnet USDC is funded.
+            <code>ONCHAIN-EVIDENCE.md</code> §D), and on the primary instance with official testnet USDC (settlement tx{" "}
+            <code>0x85fae06d…</code> → Paid → Released; try the live primary invoice{" "}
+            <code>0xb9e214f34a74766fcbe2c0d132d3c572b3d4cc825392de46d85c45197257d71d?instance=primary</code>).
           </p>
         </section>
 

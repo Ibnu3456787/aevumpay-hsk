@@ -49,12 +49,24 @@ PAYER_PRIVATE_KEY=0x… node web/scripts/x402-pay.mjs \
   --base https://aevumpay-hsk.vercel.app --instance mock
 ```
 
+Or against the live proof invoice on the **primary instance (official testnet USDC, 0.50 USDC, open until 8 Dec)**:
+
+```bash
+curl -i "https://aevumpay-hsk.vercel.app/api/x402/invoice/0xb9e214f34a74766fcbe2c0d132d3c572b3d4cc825392de46d85c45197257d71d?instance=primary"
+# → HTTP 402 with the payment requirements (asset = official USDC 0x8FE3…53c6)
+
+# pay it with the example agent client (needs official testnet USDC, no gas):
+PAYER_PRIVATE_KEY=0x… node web/scripts/x402-pay.mjs \
+  0xb9e214f34a74766fcbe2c0d132d3c572b3d4cc825392de46d85c45197257d71d \
+  --base https://aevumpay-hsk.vercel.app --instance primary
+```
+
 Details:
 
-- **Instances.** `?instance=mock|primary|bridged` pins one deployment; without it the endpoint discovers which instance holds the invoice. The settlement token is always read from that instance's own `token()`. The primary instance (official testnet USDC) serves identical 402 requirements today and settles through the identical code path the moment its USDC is funded; the mock instance is where settlement is live-proven. The bridged-USDC token has no EIP-3009, so the endpoint says so plainly instead of failing obscurely.
+- **Instances.** `?instance=mock|primary|bridged` pins one deployment; without it the endpoint discovers which instance holds the invoice. The settlement token is always read from that instance's own `token()`. The primary instance (official testnet USDC) is live-proven end-to-end: HashKey funded the deployer with 100 testnet USDC on 1 Dec 2026, all 8 contract flows ran on primary (§B.12), and x402 settlement on primary is production-proven (§D.5: settlement tx `0x85fae06d…` → Paid → Released). The bridged-USDC token has no EIP-3009, so the endpoint says so plainly instead of failing obscurely.
 - **Two documented differences from vanilla x402 exact-EVM**, both forced by invoice escrow: the authorization type is `ReceiveWithAuthorization` (only the payee contract can submit it), and `payTo` is the escrow contract, not the merchant. The signed nonce must be `authorizationNonce(invoiceId)`, binding each authorization to one invoice on one instance.
 - **Safety rails** mirror the gasless relay: amount read from chain, invoice must be Open, signature verified against the token's EIP-712 domain before anything is sent, nonce must be unused (replay-proof on-chain), simulated first, rate limits + daily cap. A bad signature re-issues the 402 and sends nothing.
-- **Proof:** `web/scripts/x402-e2e.mjs` runs the whole flow against testnet; tx hashes in `docs/ONCHAIN-EVIDENCE.md` §D. Settlement is also live-proven on the production deployment itself (§D.4: settlement tx `0x4f147a53…` → Paid → Released, cast-verified). Settlement requires `RELAYER_PRIVATE_KEY` on the server (same env contract as `/api/relay`) — configured on production 1 Dec 2026; without it the endpoint still serves 402 requirements and declines settlement honestly.
+- **Proof:** `web/scripts/x402-e2e.mjs` runs the whole flow against testnet; tx hashes in `docs/ONCHAIN-EVIDENCE.md` §D. Settlement is live-proven on the production deployment itself, on mock (§D.4: settlement tx `0x4f147a53…` → Paid → Released) and on primary with official USDC (§D.5: settlement tx `0x85fae06d…` → Paid → Released), both cast-verified. Settlement requires `RELAYER_PRIVATE_KEY` on the server (same env contract as `/api/relay`) — configured on production 1 Dec 2026; without it the endpoint still serves 402 requirements and declines settlement honestly.
 
 ## Layout
 
@@ -69,8 +81,8 @@ Details:
 ## Status (1 Dec 2026)
 
 - ✅ Contract deployed + verified on three instances (primary official-USDC, mock, bridged — see `docs/ONCHAIN-EVIDENCE.md` §A).
-- ✅ Live flows: mock instance 8/8 (incl. gasless EIP-3009 B.2/B.4), bridged instance 6/8 (its token has no EIP-3009). Primary-instance flows await official testnet USDC funding.
-- ✅ x402 agent payments: endpoint live-proven end-to-end on testnet (402 → settle → Paid → Released; bad signature rejected with no tx; replay settles nothing twice) — §D of the evidence doc.
+- ✅ Live flows: **primary instance 8/8 with official testnet USDC** (incl. gasless EIP-3009 B.2/B.4 — §B.12), mock instance 8/8, bridged instance 6/8 (its token has no EIP-3009). B.7 `executeRuling` time-locked on all three (mock/bridged executable 3 Dec morning, primary 3 Dec 21:41 WIB).
+- ✅ x402 agent payments: endpoint live-proven end-to-end on testnet (402 → settle → Paid → Released; bad signature rejected with no tx; replay settles nothing twice) on mock **and on primary with official USDC** — §D of the evidence doc.
 - ✅ HSP modules: 16/16 offline tests (crypto cross-checked vs `openssl`).
 - ✅ MCP: builds, read tools live-verified (`list_invoices` total = 2).
 - ✅ Web: `npm run build` passes; live demo at https://aevumpay-hsk.vercel.app.

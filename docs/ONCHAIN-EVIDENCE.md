@@ -85,25 +85,38 @@ everywhere and never presented as the official token.
 
 ## B. Live flows on testnet
 
-**UPDATE 1 Dec 2026 ~06:3x WIB — flows B.1–B.8 are now LIVE-PROVEN on the
-MockUSDC instance (§A.2, §B.9), and flows B.1/B.3/B.5/B.6/B.7/B.8 are now
-LIVE-PROVEN on the BRIDGED-USDC instance (§A.3, §B.10).** B.2/B.4 (gasless
-EIP-3009) cannot run on the bridged token — it has no EIP-3009 (verified
-bytecode check, see §A.3) — and stay live-proven on the mock instance. The
-primary instance (§A, real testnet USDC) is still blocked on USDC
-distribution (0 balance). B.7 `executeRuling` is time-locked on BOTH live
+**UPDATE 1 Dec 2026 ~21:5x WIB — flows B.1–B.8 are now LIVE-PROVEN on ALL
+THREE instances: MockUSDC (§A.2, §B.9), bridged USDC (§A.3, §B.10, except
+gasless B.2/B.4 which its token cannot do), and the PRIMARY instance with
+the OFFICIAL testnet USDC (§A, §B.12) — including the gasless EIP-3009
+flows B.2/B.4 against the real Circle FiatToken.** HashKey sent 100.00
+official testnet USDC to the deployer on 1 Dec 2026 20:51 WIB (tx
+`0xc99d2da064df109d5d97ca898cf3b3409f97dfc5502bdb727d92d674fe798d34`,
+block 36,473,150, sender `0x3797E35C26eB23432b62BBb209f4076f180d5605`,
+receipt status 1, Transfer log 100,000,000 raw — cast-verified), unblocking
+the primary run. B.7 `executeRuling` is time-locked on ALL THREE live
 instances: mock until **Thu 3 Dec 2026 06:13:46 WIB** (`appealUntil`
 1796253226), bridged until **Thu 3 Dec 2026 06:33:56 WIB** (`appealUntil`
 1796254436) — both executable before the 11:00 WIB submission deadline
 (follow-up cron `hsk-b7-execute-ruling-dec3`, moved to 3 Dec 06:45 WIB to
-cover both).
+cover both) — and primary until **Thu 3 Dec 2026 21:41:30 WIB**
+(`appealUntil` 1796308890), i.e. after the submission close; its execution
+is a post-close follow-up, recorded in §B.12.
 
-The deployer holds HSK (gas) but **0 official testnet USDC**. The real USDC is a
+The deployer initially held HSK (gas) but **0 official testnet USDC**. The real USDC is a
 Circle FiatToken (masterMinter `0x869b62692DED4119393De31f96114eA0088783C4`); the
 deployer is NOT a minter (`minterAllowance(deployer) = 0`, `mint()` reverts
 "FiatToken: caller is not a minter" — verified by read-only `eth_call`
 probe). The DoraHacks page's claim that the faucet dispenses testnet
 USDT/USDC/WETH is FALSE for the live faucet (HSK only, verified in-browser).
+**Resolution 1 Dec 2026 20:51 WIB:** after the DoraHacks Q&A post + direct
+Telegram asks, HashKey (Frances) sent **100.00 official testnet USDC** to
+the deployer — tx
+`0xc99d2da064df109d5d97ca898cf3b3409f97dfc5502bdb727d92d674fe798d34`,
+block 36,473,150, sender `0x3797E35C26eB23432b62BBb209f4076f180d5605`
+(receipt status 1; deployer balance 100,000,000 raw cast-verified at block
+~36,474,505). The primary-instance flow suite (§B.12) and the primary x402
+production settlement (§D.5) ran the same evening.
 **Route A (Sepolia bridge) — EXECUTED 1 Dec 2026 ~06:3x WIB (see §A.3):**
 L1StandardBridge `0xC8331F01f556b342C960CaaAABB94924FD4c9d5F` on Sepolia
 (proven via `otherBridge()` on the HSK L2StandardBridge predeploy
@@ -115,15 +128,16 @@ Sepolia USDC `0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238` (name "USDC",
 (0.05 Sepolia ETH + 20 Sepolia USDC); 10 USDC were bridged — approve tx
 `0x6054689d…`, deposit tx `0x7b76d3a5…`, L2 mint 10,000,000 at block
 36,447,410, third instance `0xFB77…205c` live with flows in §B.10. The other
-10 Sepolia USDC remain in reserve on Sepolia. Drafts asking for official
-testnet USDC: `~/workspace/hsk-hackathon/usdc-ask-drafts.md` (DRAFTS ONLY).
+10 Sepolia USDC remain in reserve on Sepolia. The official-USDC ask
+(DoraHacks Q&A + Telegram DMs to the HashKey team, drafted in
+`~/workspace/hsk-hackathon/usdc-ask-drafts.md`) was answered 1 Dec 20:51 WIB
+with the 100 USDC transfer above.
 
 `createInvoice` needs no USDC (gas only) and is **live-proven below** on all
 three instances. Pay / release / dispute flows are live-proven on the MockUSDC
-instance (§B.9) and on the bridged instance (§B.10, except gasless B.2/B.4);
-on the primary instance they remain UNTESTED until official USDC arrives.
-(Unit + fork tests above already prove the same flows against the real token
-logic on a fork.)
+instance (§B.9), on the bridged instance (§B.10, except gasless B.2/B.4),
+and on the **primary instance with official testnet USDC (§B.12, all 8
+flows incl. gasless B.2/B.4)**.
 
 ### B.0 — Demo invoices created live (30 Nov ~23:35 WIB)
 
@@ -138,16 +152,16 @@ amount 1,000,000 / 500,000 raw, judge, status 0 = Open, memo intact) and
 MCP `list_invoices` re-checked after creation: **total = 2** (toBlock
 36,433,165).
 
-| # | Flow | Result (MockUSDC instance §A.2 — see §B.9 for tx hashes) | Result (Bridged-USDC instance §A.3 — see §B.10) | Primary instance (§A, real USDC) |
+| # | Flow | Result (MockUSDC instance §A.2 — see §B.9 for tx hashes) | Result (Bridged-USDC instance §A.3 — see §B.10) | Primary instance (§A, official USDC — see §B.12) |
 |---|---|---|---|---|
-| B.1 | Standard pay (create → pay → confirm release) | ✅ Released (status 3), 1.00 mock USDC | ✅ Released (status 3), 1.00 bridged USDC | create ✅ (see B.0); pay/release UNTESTED (no USDC) |
-| B.2 | Gasless pay (`payWithAuthorization` via relayer) | ✅ Released (status 3), 0.50 mock USDC | ⛔ IMPOSSIBLE — bridged token has no EIP-3009 (see §A.3) | UNTESTED (no USDC) |
-| B.3 | Agent pay (`payAsAgent` from allowance) | ✅ Released (status 3), 0.75 mock USDC; agent spent 750,000 | ✅ Released (status 3), 0.75 bridged USDC; agent spent 750,000 | UNTESTED (no USDC) |
-| B.4 | Agent gasless (`payAsAgentWithAuthorization`) | ✅ Released (status 3), 0.60 mock USDC; agent spent 1,350,000 total | ⛔ IMPOSSIBLE — bridged token has no EIP-3009 (see §A.3) | UNTESTED (no USDC) |
-| B.5 | Refund (creator refunds from escrow) | ✅ Refunded (status 4), 0.40 mock USDC | ✅ Refunded (status 4), 0.40 bridged USDC | UNTESTED (no USDC) |
-| B.6 | Cancel (creator cancels open invoice) | ✅ Cancelled (status 5), 0.30 mock USDC | ✅ Cancelled (status 5), 0.30 bridged USDC | UNTESTED (no USDC) |
-| B.7 | Dispute path (open → rule + bond → execute) | ✅ Disputed (status 2), ruled Release, bond 100,000; `executeRuling` TIME-LOCKED until 3 Dec 06:13:46 WIB | ✅ Disputed (status 2), ruled Release, bond 100,000; `executeRuling` TIME-LOCKED until 3 Dec 06:33:56 WIB | UNTESTED (no USDC) |
-| B.8 | Appeal path (appeal slashes judge bond) | ✅ Refunded (status 4), 1.00 + bond/2 to payer, bond−bond/2 to creator | ✅ Refunded (status 4), 1.00 + bond/2 to payer, bond−bond/2 to creator | UNTESTED (no USDC) |
+| B.1 | Standard pay (create → pay → confirm release) | ✅ Released (status 3), 1.00 mock USDC | ✅ Released (status 3), 1.00 bridged USDC | ✅ Released (status 3), 1.00 official USDC |
+| B.2 | Gasless pay (`payWithAuthorization` via relayer) | ✅ Released (status 3), 0.50 mock USDC | ⛔ IMPOSSIBLE — bridged token has no EIP-3009 (see §A.3) | ✅ Released (status 3), 0.50 official USDC; `authorizationState(buyer, nonce)` = true |
+| B.3 | Agent pay (`payAsAgent` from allowance) | ✅ Released (status 3), 0.75 mock USDC; agent spent 750,000 | ✅ Released (status 3), 0.75 bridged USDC; agent spent 750,000 | ✅ Released (status 3), 0.75 official USDC; agent spent 750,000 |
+| B.4 | Agent gasless (`payAsAgentWithAuthorization`) | ✅ Released (status 3), 0.60 mock USDC; agent spent 1,350,000 total | ⛔ IMPOSSIBLE — bridged token has no EIP-3009 (see §A.3) | ✅ Released (status 3), 0.60 official USDC; agent spent 1,350,000 total |
+| B.5 | Refund (creator refunds from escrow) | ✅ Refunded (status 4), 0.40 mock USDC | ✅ Refunded (status 4), 0.40 bridged USDC | ✅ Refunded (status 4), 0.40 official USDC |
+| B.6 | Cancel (creator cancels open invoice) | ✅ Cancelled (status 5), 0.30 mock USDC | ✅ Cancelled (status 5), 0.30 bridged USDC | ✅ Cancelled (status 5), 0.30 official USDC |
+| B.7 | Dispute path (open → rule + bond → execute) | ✅ Disputed (status 2), ruled Release, bond 100,000; `executeRuling` TIME-LOCKED until 3 Dec 06:13:46 WIB | ✅ Disputed (status 2), ruled Release, bond 100,000; `executeRuling` TIME-LOCKED until 3 Dec 06:33:56 WIB | ✅ Disputed (status 2), ruled Release, bond 100,000; `executeRuling` TIME-LOCKED until 3 Dec 21:41:30 WIB |
+| B.8 | Appeal path (appeal slashes judge bond) | ✅ Refunded (status 4), 1.00 + bond/2 to payer, bond−bond/2 to creator | ✅ Refunded (status 4), 1.00 + bond/2 to payer, bond−bond/2 to creator | ✅ Refunded (status 4), 1.00 + bond/2 to payer, bond−bond/2 to creator |
 
 ### B.9 — Live flows on the MockUSDC instance (Route C, 1 Dec 2026 ~06:5x WIB)
 
@@ -283,6 +297,87 @@ Agent used on camera: demo-bot-2 `0x271aca6354C601e66b065e351Ea6E99DF828b021` (l
 
 **Why the mock instance, not the bridged one:** the bridged USDC (`0xE585…a48`, OptimismMintableERC20) reports `decimals() = 18` but its raw amounts are 6-decimal scale. The web UI therefore parsed a 0.50-USDC bridged invoice as 5e17 raw units; `approve` succeeded, but `pay` simulation reverted (buyer holds 3,050,000 raw). That bridged invoice (`0x2d29bf09a61fd15d68ec032f44e7003d1f37610965ec70d1dc1260e4ade22190`, "Demo video — Web design") is junk and unpayable through the UI — left as-is, harmless. The mock instance exists precisely so every flow can be executed and filmed end-to-end; the video's evidence card labels all three instances honestly.
 
+### B.12 — Live flows on the PRIMARY instance (official USDC, 1 Dec 2026 ~21:4x WIB)
+
+Run by `contracts/script/LiveFlowsPrimary.s.sol` (30 txs, blocks
+36,474,675–36,474,726), mirroring `LiveFlowsMock.s.sol` exactly, after
+HashKey's 100 USDC transfer (see §B intro). A full forge simulation against
+live state passed first (all 8 flows, final-state asserts green), then the
+broadcast run. Statuses verified twice: by the script's on-chain asserts
+during execution, and by an independent `statusOf` re-read afterwards.
+Status codes: 0 Open, 1 Paid, 2 Disputed, 3 Released, 4 Refunded,
+5 Cancelled. All amounts are official testnet USDC (6 decimals).
+
+Funding (from deployer, each simulated via `eth_call` first): buyer 5.00
+USDC tx `0xacb046605ef8ae8bef3c4931b214925648f5e36560e1394bbda9b75c62822b90`
+(block 36,474,614), judge 0.50 USDC tx
+`0xe3483f0335d9a7957c27e48b6789fee1c7ab291cb0360b9dce7b393ab27c51e6`
+(block 36,474,617), buyer 0.002 HSK gas tx
+`0x55d507076141152cb68d6c63e263c7743750c9c4fd4b985de9c89d5f4a9cae95`
+(block 36,474,620). One-time approvals (to the primary instance): buyer
+10.00 `0xc8746d3e…` (36,474,675), judge 1.00 `0x8a137b5a…` (36,474,677),
+deployer 5.00 `0x953ded3f…` (36,474,679).
+
+| Flow | Invoice | Tx | Block |
+|---|---|---|---|
+| B.1 create (1.00) | `0x6db76fbf…` | `0x8109ffe82d8611d0e4d7a490ef9b0890c7d63e342ff94332b7249d7dbeec7aff` | 36,474,681 |
+| B.1 pay | | `0x5a3aebe6736ed70bf2703f69ec393c80745c4ce279406ba0a12aee9fa0036730` | 36,474,683 |
+| B.1 confirmDelivery → Released | | `0xdef3c435f42f94af202ca2e5543b29bd04fbc20db115a9d3bb4afd5d81757648` | 36,474,684 |
+| B.2 create (0.50) | `0x46a62840…` | `0x1e9fa9a0ed46d5e7bae722da432d2c64ee0e1ba102a91c53bc3e4bbd4fe2567b` | 36,474,686 |
+| B.2 payWithAuthorization → Paid | | `0x11b8d41a8d530a78a57ea5da5b8fbad2ccc5cbcf8bb3cfc1e5251dc0ac31f762` | 36,474,687 |
+| B.2 confirmDelivery → Released | | `0xea253c02e36275fcf4552263e71e83137811d856a24f7fb6806f0cff2c91c85d` | 36,474,689 |
+| B.3 registerAgent ("demo-agent", limit 5.00, 30d) | | `0xdbbfdd65d9f9ee24a9cc9bd518d392b15868fc5df54f942d274e6d1a0826fbcc` | 36,474,690 |
+| B.3 create (0.75) | `0xf36dbf0e…` | `0x761c6069a181915e2dc4e26fd7e39f2301f8d564d8fcafe36311fde263657ef7` | 36,474,692 |
+| B.3 payAsAgent → Paid | | `0x03f524fe64ec943848a7779d919fc8c055303b3bf0128143067d76accd3e65ed` | 36,474,693 |
+| B.3 confirmDelivery → Released | | `0x1cf622a82b50db223363aabc4f3b11cede1a60bb7dbe800c763b8d0099cad8b0` | 36,474,695 |
+| B.4 create (0.60) | `0x2d29bf09…` | `0x9a00516c9f35866812d73b2868ac91cce85784c6cba9ed21a083266031eea749` | 36,474,697 |
+| B.4 payAsAgentWithAuthorization → Paid | | `0x01f244d1ff7c01aea7a2ed3ef614f7c6410fb544b181f4f08f078a3aced7c2f4` | 36,474,699 |
+| B.4 confirmDelivery → Released | | `0x457a54a86d83cba2b55d764b2c8461d89e5ba26a8e2baaeba9631e683e976f74` | 36,474,701 |
+| B.5 create (0.40) | `0xe1ee98d4…` | `0xa392e5e59cea90ceecb873e0e2870c3b3adc0ec63d6ec5325dcf519e34e8641e` | 36,474,702 |
+| B.5 pay | | `0xe7c6320396a959a5316bbd0c84ead51e82fe0695c90af2493d6ceeef95a1c8ef` | 36,474,704 |
+| B.5 refund → Refunded | | `0x950265de2d64edd9d751cd4f270b23ff88e7d489536020129b9271bba0e31a33` | 36,474,705 |
+| B.6 create (0.30) | `0x099cb230…` | `0x67a426ed961f1c276f3ea0186831c4ad7a2e3199c91fc92e6ea660abf223e6fa` | 36,474,707 |
+| B.6 cancelInvoice → Cancelled | | `0xe1932a76ac50f509e27b18abb9b2968d0439ea193c52c088dd927888f112f7df` | 36,474,709 |
+| B.7 create (1.00) | `0x425e291e…` | `0xdf445761070c384eb2f90efd7b00f9d8a9de3cf3089298aeab751eadddeee575` | 36,474,711 |
+| B.7 pay | | `0x0e42e21880d0c243ea5c93f17b14b760aa682a833348e7d2e0101befcf795ed6` | 36,474,713 |
+| B.7 openDispute → Disputed | | `0xccb44a5288fd10143ccacb6517a98c85d2e43956e02896ad378cbe017f4bc33a` | 36,474,715 |
+| B.7 ruleDispute (Release, bond 100,000) | | `0x6fdbfb817a680b6c1e03b3f12dd1b93f2d11b5d5fc3bbb310aba58ea65edec43` | 36,474,717 |
+| B.7 executeRuling | | **PENDING — callable after 3 Dec 2026 21:41:30 WIB** (`appealUntil` 1796308890; ruledAt 1796136090 + 48h APPEAL_WINDOW) | — |
+| B.8 create (1.00) | `0x9498231e…` | `0xf37e17d4460603d1e36c602f035e9d8c8576b93228e7844bcb81354a7c42d55a` | 36,474,719 |
+| B.8 pay | | `0x3964c4993576d3c4d3da8a60345741a0bcd79575c7d88f3010d212c493e8399a` | 36,474,721 |
+| B.8 openDispute → Disputed | | `0x1cad7fc8d5988ffa3356ae1af7ac1fea2d88531d656a709e7df0df04ef6316a9` | 36,474,723 |
+| B.8 ruleDispute (Refund, bond 100,000) | | `0x5d863c5bd8b7b5558acd297e9e82f39e740620ae099165fca565a5d54c80e3c8` | 36,474,724 |
+| B.8 appeal → Refunded (bond slashed) | | `0x5caa1e2cc7f341086a62cf2702b0a6c2f2471ffd26614431b433c74623ce07f9` | 36,474,726 |
+
+Full invoice IDs: B.1 `0x6db76fbf1e232f363e9d9077a1ea15fa1f37422ff003e2b7a64a619b43d4f91c`,
+B.2 `0x46a6284085e3abb6116db35a738da6321953554d1497c005d1ad4eb972690155`,
+B.3 `0xf36dbf0e9d73866bcb29c97c02540efed368733e0cf93445a231230ff386cc9a`,
+B.4 `0x2d29bf09a61fd15d68ec032f44e7003d1f37610965ec70d1dc1260e4ade22190`,
+B.5 `0xe1ee98d494be758a94f1c49167cb1636f98237583f5ef5debf3aaf7c064495c1`,
+B.6 `0x099cb230bcecb36a58cfa8a58f74f81b8d29ca6fcd0fde42fed091342cec85e3`,
+B.7 `0x425e291e89aa31f9f65e38095153ca63cd7374e4f7b9730ae507d8ee38da1769`,
+B.8 `0x9498231ebfffbae46bbafe61fd7c092b303db31c7147d06dd59d5f0f59eaa195`.
+(IDs are `keccak256(creator, nonce)`; the primary creator nonces 0–2 were
+already used by §B.0 + the §D.3 live-proof invoice, so the primary flow IDs
+are the mock IDs shifted by three nonces — same derivation, different
+contract.)
+
+Independent re-read after the run: statuses B.1–B.8 = 3, 3, 3, 3, 4, 5, 2, 4;
+`escrowTotal` = 1,000,000 (B.7), `bondTotal` = 100,000 (B.7),
+`escrowBalance` = 1,100,000, `solvencyOk()` = true; `spentOf(agent)` =
+1,350,000; `authorizationState(buyer, B.2 nonce)` = true and
+`authorizationState(deployer, B.4 nonce)` = true (gasless authorizations
+consumed on the real FiatToken); B.7 `invoiceOf`: status Disputed, ruling
+Release, `judgeBond` 100,000, `appealUntil` 1796308890. Balances:
+deployer 96,050,000, buyer 2,550,000, judge 300,000, agent 0, primary
+contract 1,100,000 — sums to exactly the 100,000,000 received from HashKey
+(money-in == money-out on every path). The slashed B.8 bond (100,000)
+splits 50,000 to the payer and 50,000 to the creator, matching the mock
+and bridged accounting. **B.7 `executeRuling` becomes callable after
+3 Dec 2026 21:41:30 WIB — after the 11:00 WIB submission close — so it is
+recorded here as pending, not claimed; execution is a post-close
+follow-up.**
+
 ## C. HSP integration status
 
 | Piece | Status |
@@ -293,8 +388,8 @@ Agent used on camera: demo-bot-2 `0x271aca6354C601e66b065e351Ea6E99DF828b021` (l
 | Webhook verification | ✅ Code-complete + tested (see `hsp/src/webhook.mjs`) |
 | Merchant keypair (ES256K) | ✅ Generated 30 Nov; public key in `hsp-onboarding-draft.md`, private key mode 600 at `hsp/keys/merchant_private_key.pem` (never committed) |
 | HSP onboarding draft | ✅ `~/workspace/hsk-hackathon/hsp-onboarding-draft.md` (DRAFT ONLY, never sent) |
-| MCP server (7 tools) | ✅ Built + tested (see `mcp/`); read tools live-verified (`list_invoices` total = 2, `get_invoice` live read); write tools UNTESTED (no USDC, no write attempted) |
-| Web dashboard (Next.js) | ✅ Ported + built (see `web/`); `npm run build` passes; live at https://aevumpay-hsk.vercel.app; `/api/relay` + `/api/x402/invoice/<id>` routes included (production relayer configured 1 Dec 2026; production x402 settlement live-proven in §D.4) |
+| MCP server (7 tools) | ✅ Built + tested (see `mcp/`); read tools live-verified (`list_invoices` total = 2, `get_invoice` live read); write tools UNTESTED via MCP (the same write paths are live-proven via the Foundry flow suite §B.12 and x402 §D.5, not through MCP) |
+| Web dashboard (Next.js) | ✅ Ported + built (see `web/`); `npm run build` passes; live at https://aevumpay-hsk.vercel.app; `/api/relay` + `/api/x402/invoice/<id>` routes included (production relayer configured 1 Dec 2026; production x402 settlement live-proven on mock §D.4 and on primary with official USDC §D.5) |
 | Live HSP QA payment | ❌ UNTESTED — needs merchant onboarding invite (see `hsp-onboarding-draft.md`); NOT claimed |
 
 ## D. x402 agent payments (1 Dec 2026)
@@ -341,11 +436,13 @@ Invoice `0xa7a32b5180a8be2ac195438b3121fc584b7fdde09e5afda83d02d81b40158316` (cr
 |---|---|---|---|---|
 | mock | `0x6adbf0d2831caed59e3a3cdb5d3f6ad5fe27c00e38b05ac912074dea62015eeb` | 0.25 MockUSDC | `0x59d4129b13450a13bfccd0e35e97195356078282806fe07e22d743b4e84c1f57` (36,468,121) | **Settled on the production deployment 1 Dec 2026** (see §D.4) → Released; replaced by the fresh invoice below |
 | mock | `0x69bbb3eb600e9ab1d61a1be9717b8229282915ff258f2ad40b36bd67b4607a97` | 0.25 MockUSDC | `0xe18f385eb9b77a78b385c464629d4d8c23d32856bf7f02e226ad8078f03fd3c3` (36,471,919) | 402 with MockUSDC requirements on production (verified 1 Dec 2026); settles end-to-end (D.1/D.2/D.4 path); open until 8 Dec 2026 |
-| primary | `0x72e9ae82e46d975061c8c6c44a524582a623a5f4d2900ce9ba727c2508c2037c` | 0.50 USDC | `0x30f687af3b7ff0088c1b1552d486e4480870e9e574b8b05168b37f3d9cf25fe4` (36,468,123) | 402 with official-USDC requirements (asset `0x8FE3…53c6`, EIP-3009 probe true); settlement activates when a payer holds official testnet USDC — identical code path |
+| primary | `0x72e9ae82e46d975061c8c6c44a524582a623a5f4d2900ce9ba727c2508c2037c` | 0.50 USDC | `0x30f687af3b7ff0088c1b1552d486e4480870e9e574b8b05168b37f3d9cf25fe4` (36,468,123) | **Settled on the production deployment 1 Dec 2026** (see §D.5) → Released; replaced by the fresh invoice below |
+| primary | `0xb9e214f34a74766fcbe2c0d132d3c572b3d4cc825392de46d85c45197257d71d` | 0.50 USDC | `0x3a0181165620eaba033534fd85f343af0f6815e43cab30632a0e019166a7595e` (36,474,812) | 402 with official-USDC requirements on production (verified 1 Dec 2026); settles end-to-end (§D.5 path); open until 8 Dec 2026 |
 
 Honest limits: the production deployment's relayer is configured
 (`RELAYER_PRIVATE_KEY`, set 1 Dec 2026) and production settlement is live-proven
-in §D.4; §D.1/§D.2 were produced against the identical build running locally.
+on the mock instance (§D.4) **and on the primary instance with official
+testnet USDC (§D.5)**; §D.1/§D.2 were produced against the identical build running locally.
 The bridged instance's token has no EIP-3009 — the endpoint reports that in the
 402 body (`extra.eip3009: false`) and refuses settlement. No HSP live payment
 is claimed anywhere in this section.
@@ -368,4 +465,36 @@ escrow 3,100,000.
 | confirmDelivery (by buyer) | `0x34b6635791a88713d874ff8b82cab71245c064ad352043dd8fff711142058c6f` | 36,471,916 | receipt status 1 (success), gasUsed 59,057; `statusOf` = 3 (Released); creator (deployer) 1,004,050,000 → 1,004,300,000 (+250,000), escrow 3,350,000 → 3,100,000 |
 | GET settled invoice on production | — | — | HTTP 200 paid-state body (`status` 3, `statusLabel` "Released", `paid` true) |
 | Fresh judges' invoice created (0.25 MockUSDC, due 8 Dec 2026 22:00 WIB) | `0xe18f385eb9b77a78b385c464629d4d8c23d32856bf7f02e226ad8078f03fd3c3` | 36,471,919 | receipt status 1 (success); invoice `0x69bbb3eb600e9ab1d61a1be9717b8229282915ff258f2ad40b36bd67b4607a97`, `statusOf` = 0 (Open); production endpoint returns HTTP 402 with correct requirements (250000, MockUSDC, nonce `0xc120fa1d…`) |
-| Primary invoice re-check (read-only) | — | — | HTTP 402 with official-USDC requirements (500000, asset `0x8FE3…53c6`, `eip3009` true); no settlement attempted on primary |
+| Primary invoice re-check (read-only) | — | — | HTTP 402 with official-USDC requirements (500000, asset `0x8FE3…53c6`, `eip3009` true); no settlement attempted on primary (superseded by §D.5) |
+
+### D.5 — Production settlement on PRIMARY (official USDC, 1 Dec 2026 ~21:4x WIB)
+
+After HashKey's 100 USDC arrived (§B intro) and the primary flow suite ran
+(§B.12), the §D.3 primary live-proof invoice
+`0x72e9ae82e46d975061c8c6c44a524582a623a5f4d2900ce9ba727c2508c2037c`
+(0.50 official USDC, payer = buyer `0x59b684FfF7cd66073cC83685C91Fe2C767329901`)
+was paid through the **production** endpoint
+`https://aevumpay-hsk.vercel.app/api/x402/invoice/…?instance=primary`
+(`web/scripts/x402-pay.mjs` against production; finish steps by
+`web/scripts/x402-primary-finish.mjs`). Pre-state (cast): `statusOf` = 0
+(Open), `authorizationState(buyer, nonce 0x4a236b52…)` = false, buyer
+2,550,000, escrow 1,100,000 (the §B.12 B.7 escrow + bond).
+
+| Step | Tx | Block | Verified |
+|---|---|---|---|
+| GET (no header) on production | — | — | HTTP 402, `maxAmountRequired` 500000, asset official USDC `0x8FE3…53c6`, payTo primary `0x5baa…A698`, nonce `0x4a236b52…` (= on-chain `authorizationNonce`), `eip3009` true, domain ("USD Coin","2",133) |
+| GET + X-PAYMENT → settlement (`payWithAuthorization`, sent by relayer `0x8080274E…`) | `0x85fae06defb08bf29d9cadf54792ec15d5bdac8061173c9005748ec2ba9624f3` | 36,474,795 | HTTP 200 + `X-PAYMENT-RESPONSE`; receipt status 1 (success), gasUsed 138,654; logs: InvoicePaid + AuthorizationUsed + Transfer buyer→escrow 500,000; `statusOf` = 1 (Paid); buyer 2,050,000 (−500,000), escrow 1,600,000 (+500,000), `escrowTotal` 1,500,000 — cast-verified; `authorizationState(buyer, nonce)` = true |
+| confirmDelivery (by buyer) | `0x3f73221f74b4c0e6bbc2e0246650fb8fe80cc6ef5f28ea0f791969217a82d728` | 36,474,810 | receipt status 1 (success), gasUsed 69,682; `statusOf` = 3 (Released); creator (deployer) +500,000, escrow −500,000 |
+| GET settled invoice on production | — | — | HTTP 200 paid-state body (`status` 3, `statusLabel` "Released", `paid` true) |
+| Fresh judges' invoice created (0.50 USDC, due 8 Dec 2026 22:00 WIB) | `0x3a0181165620eaba033534fd85f343af0f6815e43cab30632a0e019166a7595e` | 36,474,812 | receipt status 1 (success); invoice `0xb9e214f34a74766fcbe2c0d132d3c572b3d4cc825392de46d85c45197257d71d`, `statusOf` = 0 (Open); production endpoint returns HTTP 402 with correct requirements (500000, official USDC, payTo primary, nonce `0xe4171790…`, `eip3009` true) |
+
+Final primary balances (cast): deployer 96,550,000, buyer 2,050,000, judge
+300,000, primary contract 1,100,000 (B.7 escrow + bond) — sums to exactly
+the 100,000,000 received from HashKey. Total official USDC spent across
+§B.12 + §D.5: 5.50 funded to flow wallets (5.00 buyer + 0.50 judge); of
+that, 1.10 remains locked as B.7 escrow + bond until `executeRuling`
+(after 3 Dec 21:41:30 WIB), the rest returned to the deployer through
+releases/refunds or remains with the flow wallets (buyer 2.05, judge 0.30).
+The primary instance now settles x402 payments in official testnet USDC
+through the identical code path proven on mock in §D.4 — no longer
+"activates once funded", but live-proven.
