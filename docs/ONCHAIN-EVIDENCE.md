@@ -387,8 +387,8 @@ follow-up.**
 | HSP QA API client (HMAC signing) | ✅ Code-complete (see `hsp/src/client.mjs`) — UNTESTABLE without `app_key`/`app_secret` |
 | Webhook verification | ✅ Code-complete + tested (see `hsp/src/webhook.mjs`) |
 | Merchant keypair (ES256K) | ✅ Generated 30 Nov; public key in `hsp-onboarding-draft.md`, private key mode 600 at `hsp/keys/merchant_private_key.pem` (never committed) |
-| HSP onboarding draft | ✅ `~/workspace/hsk-hackathon/hsp-onboarding-draft.md` (DRAFT ONLY, never sent) |
-| MCP server (7 tools) | ✅ Built + tested (see `mcp/`); read tools live-verified (`list_invoices` total = 2, `get_invoice` live read); write tools UNTESTED via MCP (the same write paths are live-proven via the Foundry flow suite §B.12 and x402 §D.5, not through MCP) |
+| HSP onboarding request | ✅ Registration details + public key emailed to HashKey 30 Nov 2026 (org invite requested); Frances (HashKey) sent the 100 testnet USDC 1 Dec; HSP QA invite reply pending as of 2 Dec 2026 |
+| MCP server (10 tools) | ✅ Built + tested (see `mcp/`); read tools live-verified (`list_invoices` total = 2, `get_invoice` live read); write tools UNTESTED via MCP (the same write paths are live-proven via the Foundry flow suite §B.12 and x402 §D.5, not through MCP); `get_hsp_status` added 2 Dec (readiness only, §F) |
 | Web dashboard (Next.js) | ✅ Ported + built (see `web/`); `npm run build` passes; live at https://aevumpay-hsk.vercel.app; `/api/relay` + `/api/x402/invoice/<id>` routes included (production relayer configured 1 Dec 2026; production x402 settlement live-proven on mock §D.4 and on primary with official USDC §D.5) |
 | Live HSP QA payment | ❌ UNTESTED — needs merchant onboarding invite (see `hsp-onboarding-draft.md`); NOT claimed |
 
@@ -712,3 +712,57 @@ releases: 0.05 + 0.10 local, 0.05 + 0.05 production), contract 1,100,000
 (B.7 escrow + bond, untouched; `solvencyOk()` true) — summing to exactly
 the 100,000,000 received from HashKey. The fresh judges' invoices
 (`0xb9e214f3…` primary, `0x69bbb3eb…` mock) remain Open and payable.
+
+## §F — HSP readiness + first live QA payment (prepared 2 Dec 2026)
+
+**Claim status: NO live HSP payment yet.** This section records what is
+pre-built so the first QA payment can execute within ~1–2 hours of the
+merchant-onboarding invite arriving, plus the evidence template to fill in
+when it does. Nothing here claims an HSP payment that has not happened.
+
+### F.1 What is pre-built (2 Dec 2026)
+
+| Piece | Where | Verification |
+|---|---|---|
+| HSP adapter (canonical JSON, cart_hash, ES256K JWT, HMAC signing, Cart Mandate builder, QA client, webhook verify) | `web/src/lib/hsp.ts` | `web/scripts/hsp-tests.mjs` — 37/37 offline checks, incl. cart_hash + JWT parity with the `hsp/` package (itself cross-checked vs `openssl`) |
+| Status endpoint | `GET /api/hsp` | Returns onboarding state + missing env names; `liveHspPaymentClaimed: false` |
+| Order endpoint | `POST /api/hsp/orders` | 503 pending status until `HSP_APP_KEY`/`HSP_APP_SECRET`/`HSP_MERCHANT_PRIVATE_KEY_PEM` are set; then builds + signs the mandate and creates the QA order (amount capped, QA base URL enforced) |
+| Payment poll endpoint | `GET /api/hsp/payments?payment_request_id=<id>` | 503 pending until configured; then returns the gateway payment record |
+| Webhook receiver | `POST /api/hsp/webhook` (+ `GET` for latest events) | HMAC-verified, ±300s, idempotent per `request_id` |
+| Execution script | `hsp/scripts/run-qa-payment.mjs` | `--dry-run` builds + signs a real mandate offline (verified 2 Dec); live mode creates the order and polls to `payment-safe`/`payment-finalized` |
+| MCP parity | `get_hsp_status` tool (10th) | Smoke-covered; mirrors `GET /api/hsp` |
+
+Settlement target for the first QA payment: **hashkey-testnet (chain 133),
+official testnet USDC `0x8FE3…53c6`, EIP-3009** — the HSP QA rail settling
+on HSK Chain itself (rival QA payments on record settle on Sepolia / Base
+Sepolia). Payer wallet holds official testnet USDC from HashKey (1 Dec).
+
+Known egress caveat: `merchant-qa.hashkeymerchant.com` is behind Cloudflare;
+probes from datacenter IPs return 403 "Attention Required" (verified 2 Dec
+from our VM; a rival build reports the same QA allowlist behavior). Order
+creation therefore runs through the deployed web app (`/api/hsp/orders`) or
+an ops-allowlisted egress IP — to be confirmed with HashKey ops alongside
+the invite.
+
+### F.2 First live QA payment — evidence template (fill in ONLY after it happens)
+
+| Field | Value |
+|---|---|
+| Invite received (date/time WIB) | _pending_ |
+| `app_key` created in console | _pending_ |
+| cart_mandate_id | _pending_ |
+| payment_request_id | _pending_ |
+| payment_url | _pending_ |
+| flow_id | _pending_ |
+| Payer address | _pending_ |
+| Amount (USDC) | _pending_ |
+| Final status (`payment-safe` / `payment-finalized`) | _pending_ |
+| tx_signature (settlement tx) | _pending_ |
+| Explorer verification | _pending — verify on https://testnet-explorer.hskchain.net before claiming_ |
+| Balance check (pay_to +amount, payer −amount−fees) | _pending_ |
+
+Verification checklist before any public claim: (1) payment record status is
+`payment-safe` or `payment-finalized` with a `tx_signature`; (2) the tx is
+found on the HSK testnet explorer with status 1, token = official USDC
+`0x8FE3…53c6`, `to_pay_address` = our payee; (3) payee balance increased by
+the pay amount; (4) this table + Build 52760 updated with the real hashes.

@@ -17,8 +17,8 @@ escrow and bonded-judge disputes on HSK Chain testnet (chain 133), plus an HSP
 2. **Escrow** — payment is held in the contract; payer confirms delivery, creator claims after a 7-day timeout, creator refunds any time while paid. `solvencyOk()` proves the contract holds exactly what it owes.
 3. **Bonded-judge disputes** — either side disputes; the judge rules and stakes max(10% of amount, 0.10 USDC); 48h appeal slashes the bond; 7 days of judge silence forces a full refund; 1% judge fee on executed rulings.
 4. **Agent payments** — ERC-8004-style registry, per-agent spend limit + expiry, instant revoke; human + agent gasless EIP-3009 (relayer submits, payer only signs).
-5. **HSP checkout** — hosted x402 Cart Mandate (ES256K JWT + HMAC-SHA256 QA API). Code-complete and offline-tested; **not live** until merchant onboarding completes.
-6. **MCP server** — 9 tools (`create_invoice`, `pay_invoice`, `pay_as_agent`, `get_invoice`, `list_invoices`, `register_agent`, `dispute_invoice`, `get_reputation`, `get_risk`) for AI agents to use the contract directly.
+5. **HSP checkout** — hosted x402 Cart Mandate (ES256K JWT + HMAC-SHA256 QA API). Code-complete and offline-tested (standalone `hsp/` 16/16 + web adapter 37/37); **not live** until merchant onboarding completes. Readiness status: `GET /api/hsp`.
+6. **MCP server** — 10 tools (`create_invoice`, `pay_invoice`, `pay_as_agent`, `get_invoice`, `list_invoices`, `register_agent`, `dispute_invoice`, `get_reputation`, `get_risk`, `get_hsp_status`) for AI agents to use the contract directly.
 7. **x402 agent payments** — `GET /api/x402/invoice/<invoiceId>` answers HTTP 402 with payment requirements; an agent signs an EIP-3009 authorization and retries with an `X-PAYMENT` header; the server settles into escrow and returns the settlement receipt. Live-proven on testnet (see below).
 8. **Pay-per-call x402 services** — `GET /api/x402/call/<service>` sells per-call services (`chain-report` 0.05 USDC, `address-report` 0.10 USDC) over the same rail: 402 → pay → escrow → result + receipt. Escrow-protected, unlike plain facilitators that pay the seller directly. Proven on primary (§E.1).
 9. **Counterparty risk screening** — deterministic allow/warn/block rules over on-chain history + operator blocklist, enforced before every x402/pay-per-call settlement: block → HTTP 403, no transaction sent. Rulebook at `GET /api/risk`; proven block/warn/allow (§E.2).
@@ -81,6 +81,7 @@ Details:
 - **Reputation:** `GET /api/reputation/<address>` returns per-role scores with full breakdowns; `GET /api/reputation` returns totals, leaderboards, recent events, and the live solvency read. Scores fold only from contract events; headline = primary instance. A merchant that lost 2 disputes scores 380/D; the demo merchant scores 501/C (§E.3).
 - **Console:** `/console` on the live demo shows the loop end-to-end with real tx links (§E.4). The MCP server mirrors risk + reputation as `get_risk` / `get_reputation` with identical decisions and scores (§E.5, smoke 24/24).
 - **Evidence bundles:** `GET /api/evidence/<invoiceId>?instance=primary` → checksummed JSON audit export; verify at `/verify` or `node web/scripts/verify-bundle.mjs <invoiceId>` (re-reads chain: checksum, invoiceOf/statusOf, solvency, per-tx receipts; tampering fails the checksum — §E.7).
+- **HSP readiness:** `GET /api/hsp` reports merchant-onboarding state honestly (`liveHspPaymentClaimed: false` until a real QA payment settles); `POST /api/hsp/orders` + `GET /api/hsp/payments` + `POST /api/hsp/webhook` activate when the console credentials are set (evidence §F). MCP mirrors the status as `get_hsp_status`.
 - **Approval queue:** payments above `APPROVAL_SOFT_LIMIT_USDC` (default 2,000,000 raw = 2.00 USDC) return HTTP 202 with an approval id after full verification; the approver (agent owner, else payer) signs `AevumPay approval <id> <invoiceId> <amount>` and POSTs to `/api/approvals/<id>/approve` (or uses the console panel). Holds expire after 10 min; rejection sends no tx (§E.8). Storage is in-memory per server instance, like the relayer rate limits — production operators should back it with a shared store.
 
 ## Layout
@@ -89,7 +90,7 @@ Details:
 |---|---|
 | `contracts/` | Foundry project — `AevumPayHSK.sol` + tests (68 unit + 3 fork) |
 | `docs/ONCHAIN-EVIDENCE.md` | Deployment + live-flow evidence (real hashes only) |
-| `hsp/` | HSP integration — Cart Mandate builder, ES256K JWT, HMAC QA client, webhook verify (16/16 offline tests) |
+| `hsp/` | HSP integration — Cart Mandate builder, ES256K JWT, HMAC QA client, webhook verify (16/16 offline tests) + `scripts/run-qa-payment.mjs` execution script (dry-run verified) |
 | `mcp/` | MCP server (Node + TypeScript, ethers v6, stdio) |
 | `web/` | Next.js dashboard (port of the QDay Aevum Pay web app) |
 
@@ -99,10 +100,10 @@ Details:
 - ✅ Live flows: **primary instance 8/8 with official testnet USDC** (incl. gasless EIP-3009 B.2/B.4 — §B.12), mock instance 8/8, bridged instance 6/8 (its token has no EIP-3009). B.7 `executeRuling` time-locked on all three (mock/bridged executable 3 Dec morning, primary 3 Dec 21:41 WIB).
 - ✅ x402 agent payments: endpoint live-proven end-to-end on testnet (402 → settle → Paid → Released; bad signature rejected with no tx; replay settles nothing twice) on mock **and on primary with official USDC** — §D of the evidence doc.
 - ✅ Agent-commerce layer: pay-per-call x402 services, counterparty risk screening (block/warn/allow proven, blocked payments send no tx), settlement-backed reputation, Agent Commerce Console — §E of the evidence doc.
-- ✅ HSP modules: 16/16 offline tests (crypto cross-checked vs `openssl`).
-- ✅ MCP: 9 tools, builds, live smoke 24/24 (read tools + `get_risk`/`get_reputation` parity with the web API).
+- ✅ HSP modules: 16/16 offline tests (crypto cross-checked vs `openssl`); web adapter + `/api/hsp` routes pre-built 2 Dec (37/37 tests, parity-checked vs `hsp/`) — inert until onboarding credentials are set (evidence §F).
+- ✅ MCP: 10 tools, builds, live smoke (read tools + `get_risk`/`get_reputation` parity with the web API; `get_hsp_status` mirrors `/api/hsp`).
 - ✅ Web: `npm run build` passes; live demo at https://aevumpay-hsk.vercel.app.
-- ❌ Live HSP QA payment: UNTESTED — needs onboarding invite (draft at `~/workspace/hsk-hackathon/hsp-onboarding-draft.md`, DRAFT ONLY, never sent).
+- ❌ Live HSP QA payment: UNTESTED — registration details + public key emailed to HashKey 30 Nov 2026; Frances sent the 100 testnet USDC 1 Dec; HSP QA invite reply pending. Execution script ready (`hsp/scripts/run-qa-payment.mjs --dry-run` verified); NOT claimed until a real QA payment settles on hashkey-testnet.
 
 ## Secrets
 

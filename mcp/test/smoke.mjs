@@ -32,6 +32,7 @@ const EXPECTED_TOOLS = [
   "dispute_invoice",
   "get_reputation",
   "get_risk",
+  "get_hsp_status",
 ];
 
 let nextId = 1;
@@ -108,7 +109,7 @@ try {
 
   const list = await request("tools/list");
   const names = (list.result?.tools ?? []).map((t) => t.name);
-  check("tools/list returns 9 tools", names.length === 9, `got ${names.length}: ${names.join(", ")}`);
+  check("tools/list returns 10 tools", names.length === 10, `got ${names.length}: ${names.join(", ")}`);
   for (const t of EXPECTED_TOOLS) {
     check(`tool present: ${t}`, names.includes(t));
   }
@@ -210,6 +211,18 @@ try {
   });
   const riskWarnData = JSON.parse(toolText(riskWarn));
   check("get_risk: buyer → deployer → warn", riskWarnData.decision === "warn", `decision=${riskWarnData.decision}`);
+
+  // Read 5: get_hsp_status — readiness only; must never claim a live HSP payment.
+  const hsp = await request("tools/call", { name: "get_hsp_status", arguments: {} });
+  check("get_hsp_status: no MCP error", !hsp.error, hsp.error ? JSON.stringify(hsp.error) : "");
+  const hspData = JSON.parse(toolText(hsp));
+  check("get_hsp_status: liveHspPaymentClaimed is false", hspData.liveHspPaymentClaimed === false);
+  check("get_hsp_status: settlement is hashkey-testnet official USDC", hspData.settlement?.chainId === 133 && hspData.settlement?.tokenContract === "0x8FE3cB719Ee4410E236Cd6b72ab1fCDC06eF53c6");
+  check(
+    "get_hsp_status: configured flag matches missing list",
+    hspData.configured === (Array.isArray(hspData.missing) && hspData.missing.length === 0),
+    `configured=${hspData.configured} missing=${JSON.stringify(hspData.missing)}`,
+  );
 } catch (err) {
   console.log("FAIL  smoke harness error:", err.message);
   failures++;

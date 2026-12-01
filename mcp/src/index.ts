@@ -18,6 +18,7 @@ import { Contract, ethers, Interface, JsonRpcProvider, Wallet } from "ethers";
 import { z } from "zod";
 import { AEVUM_PAY_HSK_ABI } from "./abi.js";
 import { getReputation, getRisk, type InstanceKey } from "./reputationIndex.js";
+import { getHspStatus } from "./hspStatus.js";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -579,6 +580,16 @@ server.tool(
       instance: (instance ?? "primary") as InstanceKey,
     });
     return textResult({ ...result, amountUsdc: formatUsdc(amountRaw), contract: CONTRACT_ADDRESS, chainId: HSK_CHAIN_ID });
+  },
+);
+
+// 10. get_hsp_status — HSP (HashKey Smart Payment) onboarding/readiness. Read-only, no chain call.
+server.tool(
+  "get_hsp_status",
+  "HSP (HashKey Smart Payment) readiness: merchant-onboarding state for the hosted x402 Cart Mandate checkout on hashkey-testnet USDC (EIP-3009), whether QA credentials are configured (missing env names only, never values), and the honest claim line. liveHspPaymentClaimed is false until a real QA payment settles and its tx is verified on-chain. Same status as GET /api/hsp on the web demo. Read-only — no PRIVATE_KEY needed, no network call.",
+  {},
+  async () => {
+    return textResult({ ...getHspStatus(), contract: CONTRACT_ADDRESS, chainId: HSK_CHAIN_ID });
   },
 );
 

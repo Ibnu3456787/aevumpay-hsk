@@ -10,12 +10,17 @@ dependencies. Docs mirrored from the official HSP docs repo
 - **Code-complete and offline-tested: 16/16 checks pass** (`npm test`).
   Crypto cross-checked against the system `openssl` CLI (canonical-JSON
   hash, ES256K JWT verify via R||S→DER, HMAC signature).
-- **LIVE HSP: UNTESTED.** No `app_key` / `app_secret` yet — merchant
-  onboarding with HashKey ops is pending (draft:
-  `~/workspace/hsk-hackathon/hsp-onboarding-draft.md`, DRAFT ONLY, never sent).
-  `HSPClient` throws `HspNotConfiguredError` until credentials exist.
+- **LIVE HSP: UNTESTED.** No `app_key` / `app_secret` yet — registration
+  details + public key were emailed to HashKey ops 30 Nov 2026 (org invite
+  requested); Frances (HashKey) sent the 100 testnet USDC 1 Dec, HSP QA
+  invite reply pending as of 2 Dec. `HSPClient` throws
+  `HspNotConfiguredError` until credentials exist.
   **Never claim a live HSP checkout/payment unless a real QA payment
   actually happened through this client.**
+- **Execution script:** `scripts/run-qa-payment.mjs` — `--dry-run` builds +
+  signs a mandate offline (verified 2 Dec); live mode creates the order and
+  polls to `payment-safe`/`payment-finalized`. Web adapter + `/api/hsp`
+  routes live in `web/` (evidence §F).
 
 ## Modules (`src/`)
 
