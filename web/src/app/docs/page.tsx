@@ -126,6 +126,59 @@ export default function DocsPage() {
         </section>
 
         <section>
+          <h2>Pay-per-call x402 services</h2>
+          <p style={{ color: "var(--text-2)", lineHeight: 1.65 }}>
+            The same x402 rail sells per-call services: <code>GET /api/x402/call/&lt;service&gt;</code> with no payment creates a
+            primary-instance invoice and answers 402; the agent pays with <code>X-PAYMENT</code>, the server settles into escrow and
+            returns the result plus the settlement receipt. Two services are live: <code>chain-report</code> (0.05 USDC — block,
+            gas price, and the primary contract&apos;s live solvency read) and <code>address-report</code> (0.10 USDC — balances,
+            reputation, and risk profile for any address). Unlike plain x402 facilitators that pay the seller directly, the money
+            stays in escrow until the buyer confirms delivery — pay-per-call <em>with</em> dispute protection. Example client:{" "}
+            <code>node scripts/x402-call.mjs chain-report</code> (in <code>web/scripts/</code>). Proven on primary with official
+            USDC: settlement <code>0x13aaa8de…</code> → Released, and a fresh payer&apos;s address-report settlement{" "}
+            <code>0xb70a2223…</code> → Released (evidence §E.1). Catalog: <code>GET /api/x402/call</code>.
+          </p>
+        </section>
+
+        <section>
+          <h2>Counterparty risk screening + allowlist</h2>
+          <p style={{ color: "var(--text-2)", lineHeight: 1.65 }}>
+            Before any x402 or pay-per-call settlement, the server screens both counterparties against deterministic rules over
+            on-chain history, scoped to the settling instance: disputes lost/opened, pending adverse rulings, voluntary refunds,
+            refund rate, amount-vs-history anomalies, revoked/expired agents, and an operator blocklist. <strong>Block</strong> →
+            HTTP 403 and <strong>no transaction is sent</strong> (the signed authorization stays unused on-chain);{" "}
+            <strong>warn</strong> → settlement proceeds with the warning attached; <strong>allow</strong> → settles clean. Proven
+            live: a merchant that lost 2 disputes is blocked (403, invoice stays Open, authorization unused), a blocklisted payer
+            is blocked, a payer with dispute history settles with a warning (tx <code>0xa67989bf…</code>), and a fresh payer
+            settles clean (tx <code>0xb70a2223…</code>) — evidence §E.2. The full rulebook is machine-readable at{" "}
+            <code>GET /api/risk</code>; check any address at <code>GET /api/risk/&lt;address&gt;?role=payer|merchant&amp;amount=&lt;raw&gt;</code>,
+            via the MCP <code>get_risk</code> tool, or in the <Link href="/console">Agent Commerce Console</Link>.
+          </p>
+        </section>
+
+        <section>
+          <h2>Settlement-backed reputation</h2>
+          <p style={{ color: "var(--text-2)", lineHeight: 1.65 }}>
+            Every merchant, payer, agent, and judge gets a 0–1000 score (baseline 500) computed <em>only</em> from contract
+            events — releases, dispute outcomes, settled volume, rulings, slashed bonds. Headline scores use the primary
+            instance; mock/bridged scaffolding is reported separately and never inflates a score. A merchant that lost 2
+            disputes scores 380 (grade D); the demo merchant with 6 releases and 1 lost dispute scores 501 (grade C) — the full
+            breakdown ships in every response. Read it at <code>GET /api/reputation/&lt;address&gt;</code>, the leaderboard at{" "}
+            <code>GET /api/reputation</code>, via the MCP <code>get_reputation</code> tool, or in the{" "}
+            <Link href="/console">console</Link>. Evidence §E.3 cross-checks the API counts against direct contract reads.
+          </p>
+        </section>
+
+        <section>
+          <h2>Agent Commerce Console</h2>
+          <p style={{ color: "var(--text-2)", lineHeight: 1.65 }}>
+            One page shows the whole loop live: solvency, the latest released invoice step-by-step with explorer links, the
+            pay-per-call catalog with recent settlements, an interactive risk checker with the risk badge, reputation
+            leaderboards, and the recent event feed — all folded from contract events. Open <Link href="/console">/console</Link>.
+          </p>
+        </section>
+
+        <section>
           <h2>HSP checkout (coming after onboarding)</h2>
           <p style={{ color: "var(--text-2)", lineHeight: 1.65 }}>
             AevumPay HSK also integrates HashKey Smart Payment (HSP): the same invoice can be checked out through a hosted x402 Cart
@@ -163,6 +216,10 @@ export default function DocsPage() {
                 <tr><th scope="row">Agent spend limit + expiry + instant revoke</th><td>Yes</td><td>—</td><td>—</td></tr>
                 <tr><th scope="row">Gasless EIP-3009 (human + agent)</th><td>Yes</td><td>—</td><td>Yes</td></tr>
                 <tr><th scope="row">x402 HTTP 402 agent payments</th><td>Yes</td><td>—</td><td>Yes</td></tr>
+                <tr><th scope="row">Pay-per-call x402 services (escrow-protected)</th><td>Yes</td><td>—</td><td>Direct-pay only</td></tr>
+                <tr><th scope="row">Counterparty risk screening + blocklist (403, no tx)</th><td>Yes</td><td>—</td><td>—</td></tr>
+                <tr><th scope="row">Settlement-backed reputation scores</th><td>Yes</td><td>—</td><td>—</td></tr>
+                <tr><th scope="row">Agent Commerce Console (live loop view)</th><td>Yes</td><td>—</td><td>—</td></tr>
                 <tr><th scope="row">Live activity feed from contract events</th><td>Yes</td><td>—</td><td>—</td></tr>
                 <tr><th scope="row">Solvency checkable on-chain</th><td>Yes</td><td>—</td><td>—</td></tr>
               </tbody>

@@ -498,3 +498,138 @@ releases/refunds or remains with the flow wallets (buyer 2.05, judge 0.30).
 The primary instance now settles x402 payments in official testnet USDC
 through the identical code path proven on mock in §D.4 — no longer
 "activates once funded", but live-proven.
+
+---
+
+## §E — Agent-commerce layer: pay-per-call x402, risk screening, reputation, console (1 Dec 2026)
+
+Web-layer features built on the unchanged contracts (no contract changes in
+this section). Everything below ran against the **primary** instance
+`0x5baa7c0495692c3b44b0376Bc788C27be029A698` with official testnet USDC
+`0x8FE3cB719Ee4410E236Cd6b72ab1fCDC06eF53c6`, through the same x402 code path
+proven in §D. Local proofs ran against the production build served locally
+(`web/scripts/run-local-server.mjs`, relayer key loaded from the existing key
+file); production proofs follow in §E.6. Scripts:
+`web/scripts/x402-call.mjs` (pay-per-call client) and
+`web/scripts/gap-proofs.mjs` (risk + reputation proofs; full run log kept with
+the build notes). Every transaction was simulated before broadcast. Total
+official USDC moved by §E proofs: deployer 96,550,000 → 96,100,000 (0.45
+funding throwaway proof wallets, all still accounted below); the B.7 escrow +
+bond (1,100,000) is untouched and `solvencyOk()` remains true.
+
+Wallets used (testnet throwaways, keys in mode-600 files outside the repo):
+deployer/merchant `0x376ec49B6c4544a1Fa8BF6cf61947d26a9376271`, flow buyer
+`0x59b684FfF7cd66073cC83685C91Fe2C767329901`, flow judge
+`0x9887fdcD0687ef1Db4e12D706D663B28218Ea9c9`, service merchant = x402 relayer
+`0x8080274Ecf4B287C47b7928349799BD4C334b8D1`, fresh payer
+`0x5473195D17341f52F7aC83d034E0eA430BFAd2ee`, "bad merchant"
+`0xDa10dA913D33e3523F8E23e1B259cA44012339Bf`, demo-blocklisted payer
+`0x22645C846Be438b60aBEa2e784aab1F58651f32c`.
+
+### E.1 Pay-per-call x402 services
+
+`GET /api/x402/call/<service>` sells per-call services over the §D x402 rail:
+no payment → the server creates a primary invoice (service merchant = relayer
+wallet, judge = flow judge) and answers HTTP 402; retry with `X-PAYMENT` →
+risk screening (§E.2) → settlement into escrow → service result + settlement
+receipt. Services: `chain-report` (50,000 = 0.05 USDC: block number/hash,
+gas price, primary escrow/bond/balance + `solvencyOk`) and `address-report`
+(100,000 = 0.10 USDC: USDC/HSK balances, reputation, payer-risk profile for
+`?address=`). Paid invoices re-deliver the result idempotently after an
+authorization-consumption proof check; disputed/refunded/cancelled invoices
+answer 409/410. Catalog: `GET /api/x402/call`.
+
+| Call | Invoice | Create tx (block) | Settlement tx (block) | Confirm tx (block) | Verified |
+|---|---|---|---|---|---|
+| chain-report, payer = flow buyer (risk: warn) | `0x4108d71cdefb03ce6dce60211a2092439d3533b2113ff96c89e617bcac092eeb` | `0x7e8c7076f2cdeca7d9403970b78431411fa8fe4a2db451316bc30a0631703f97` (36,475,454) | `0x13aaa8de34af098b2536a6f9c06415705fc63b135267b98712c84cbc01f1888b` (36,475,464, gasUsed 138,634) | `0x9147b46be7efa98dd64b6f6976315a4be8edb305a7d4045b1ce68cce82a6b3e9` (36,475,469) | 402 → 200 + `X-PAYMENT-RESPONSE`; result reported block 36,475,464, escrowTotal 1,050,000 (= B.7 1,000,000 + this call 50,000), solvencyOk true; `statusOf` 1 → 3 (Released) |
+| address-report (on deployer), payer = fresh payer (risk: allow) | `0x88f6333b120c4e57a30d4793b022ebfcdd4ae3cf0390c8d291fcc45507bd64d7` | `0x2582445e3183b600283f94bfa4bf8a4efb2966c4c838b27b69601766bdef7b05` (36,475,577) | `0xb70a222312e0d1401b80b01ace719e5eb983b9c3b4cac0f9b8f94f34e3ee223e` (36,475,583, gasUsed 138,634) | `0x9c183b2a95f0ac70a02c8a9db59314e6c732eeeb48a403a22cbb9c350dca8d92` (36,475,587) | 402 → 200; result carried the deployer's reputation (overall 495/C at call time); `statusOf` 3 (Released) |
+
+Unlike a plain x402 facilitator, settlement escrows instead of paying the
+seller directly: the buyer confirms delivery (or disputes) before release —
+pay-per-call with the §B dispute protection. The service merchant (relayer)
+earns reputation from these releases (§E.3: merchant score 516/C after the
+two calls).
+
+### E.2 Counterparty risk screening + allowlist
+
+Deterministic rules over contract-event history, scoped to the settling
+instance (mock/bridged demo history never blocks primary payments), plus an
+operator blocklist (`RISK_BLOCKLIST` env + one labelled demo entry,
+`0x22645C846Be438b60aBEa2e784aab1F58651f32c`). Merchant BLOCK: blocklisted,
+≥2 disputes lost, refund rate ≥50% over ≥4 settled. Merchant WARN: 1 dispute
+lost, ≥1 dispute on record, ≥1 voluntary refund, pending adverse refund
+ruling. Payer BLOCK: blocklisted, ≥2 disputes lost. Payer WARN: 1 dispute
+lost, ≥1 dispute opened, pending adverse release ruling, no settled history
+above 1.00 USDC, amount >5× largest settled (≥3 settled), revoked/expired
+agent. Block → HTTP 403, **no transaction sent**; warn → settles with reasons
+attached; allow → settles. Full machine-readable rulebook: `GET /api/risk`.
+Enforced in both the x402 invoice route and the pay-per-call route; 402
+responses carry a merchant-risk preview. If the chain index is unreadable,
+evaluation degrades to blocklist-only and says so (`degraded: true`) —
+settlement is never silently unscreened.
+
+**Staging** (so history-based blocking could fire on real events): the bad
+merchant lost two disputes end-to-end — create 0.10 → buyer `pay` → buyer
+`openDispute` → judge `ruleDispute(release)` (0.10 bond staked) → buyer
+`appeal` → Refunded, judge bond slashed. Invoice 1
+`0x0701a28de590bcb229004b03b0833b6d24edcf81c5fc7704685bb63ee4eae276`
+(create `0xe635319d…`, pay `0x72e0bbe7…`, dispute `0x7b3e89a0…`, rule
+`0x20c3722f…`, appeal `0x88e9ff71…`); invoice 2
+`0x8f336419388430e2b2dd3ae4c89e59117f6e39a9492b64f62ef9a6a7c9a22861`
+(create `0xc2693217…`, pay `0xf89aa560…`, dispute `0x7ccc57cb…`, rule
+`0x0f07a18b…`, appeal `0x36453aee…`). Both `statusOf` = 4 (Refunded); judge
+balance 300,000 → 100,000 (two 0.10 bonds slashed 50/50 to the parties).
+
+| Case | Request | Result | On-chain verification |
+|---|---|---|---|
+| BLOCK (blocklist) | Blocklisted payer (funded 0.10 USDC, tx `0x2877bafd…`) buys chain-report; invoice `0xe4952a4e7f03d4ebadc93622f9d4c0a74fa88b15c8cfa7e4055fa552c1c33ccf` created by server (tx `0xac46d915…`, block 36,475,590) | HTTP 403, reason "Payer is on the operator blocklist." | `statusOf` = 0 (Open); `authorizationState(payer, nonce)` = false (signed authorization never submitted); payer balance unchanged 100,000 |
+| BLOCK (history) | Fresh payer pays bad-merchant invoice `0x87e2609c8241b0fa549a9c0792bc09536ea8b88587541475d9441d9755fbd20c` (0.25 USDC, create tx `0xaebe85e4…`, block 36,475,620) via `/api/x402/invoice/<id>?instance=primary` | HTTP 403, reasons "Merchant lost 2 disputes…", "Merchant has 2 dispute(s) on record." | `statusOf` = 0 (Open); `authorizationState` = false; no settlement tx exists |
+| WARN | Flow buyer pays deployer invoice `0x5ab067b4edb44f6dee51a1f4a4fba805eafc1176c66f3c62f692d88db721d9cc` (0.25 USDC, create tx `0x2dc1c787…`, block 36,475,625) via x402 | HTTP 200 + risk `warn` (5 reasons: payer opened 4 disputes incl. staging, pending release ruling vs payer, merchant lost 1 dispute, 2 disputes on record, 1 voluntary refund); settlement tx `0xa67989bf…` (block 36,475,630) | `statusOf` 1 → confirm tx `0x2a2a08f4…` (block 36,475,633) → 3 (Released) |
+| ALLOW | Fresh payer buys address-report (§E.1 call 2) | HTTP 200 + risk `allow`, no reasons | Settlement `0xb70a2223…` → Released |
+
+### E.3 Settlement-backed reputation
+
+Scores 0–1000 from a 500 baseline, computed only from contract events folded
+by `web/src/lib/chainIndex.ts` (13 event types across all three instances;
+headline = primary-scoped stats). Merchant: +8/release (cap 240), +1 per 1.00
+primary released volume (cap 100), success adjustment
+`round((released/settled − 0.5) × 200)` when settled ≥3, −60/dispute lost,
+−25/other dispute, −15/voluntary refund. Payer: +5/release-as-payer (cap
+150), +1 per 1.00 paid volume (cap 50), −40/dispute lost, −15/dispute opened.
+Agent: +10/payment (cap 200), +1 per 1.00 volume (cap 100), −60/dispute lost
+on agent payments, revoked → capped at 200. Judge: +15/executed ruling (cap
+150), +1 per 0.01 fees (cap 50), −50/bond slashed. Grades A ≥750, B ≥600,
+C ≥450, D ≥300, E <300; no settled history = "New". Overall averages active
+roles (merchant 50% / payer 30% / agent 20%; judge separate).
+
+Cross-check at index block 36,475,634 (API vs direct contract reads):
+bad merchant — score **380/D**, breakdown {base 500, disputesLost −120},
+`disputesLost` 2, both staged invoices `statusOf` 4 on-chain. Deployer —
+merchant **501/C** {releases +48 (6 released), primaryVolume +3, successRate
++50, disputesLost −60, otherDisputes −25, voluntaryRefunds −15}, overall
+**505/C**. Flow buyer — payer **469/C** {releases +25, primaryVolume +4,
+disputesOpened −60 (4 disputes incl. 2 staging)}. Service merchant (relayer)
+— **516/C** from the two §E.1 releases. Endpoints:
+`GET /api/reputation/<address>` (score + breakdown + primary/aggregate/
+per-instance stats), `GET /api/reputation` (totals, leaderboards, recent
+events, live solvency read: escrowTotal 1,000,000 + bondTotal 100,000 =
+escrowBalance 1,100,000, solvencyOk true).
+
+### E.4 Agent Commerce Console
+
+`/console` renders the whole loop from the same live index: network totals +
+solvency, the latest released primary invoice step-by-step with explorer tx
+links, the pay-per-call catalog with recent settlements (the §E.1 calls), an
+interactive risk checker (presets: deployer, flow buyer, bad merchant,
+blocklisted payer — the §E.2 decisions reproduce in the UI), reputation
+leaderboards (merchants/payers/agents/judges), and the recent event feed.
+Every number is folded from contract events; nothing is hard-coded.
+
+### E.5 MCP parity (get_risk / get_reputation)
+
+The MCP server gained `get_risk` and `get_reputation` (9 tools total),
+mirroring the web fold/rules/formulas in `mcp/src/reputationIndex.ts`
+(ethers, 5,000-block chunks). Live smoke (`mcp/test/smoke.mjs`, 24/24 PASS):
+bad merchant `disputesLost` 2 and merchant score **380** (identical to web);
+blocklisted payer → `block`; bad merchant → `block`; buyer → deployer →
+`warn`. Read-only tools; no private key required.

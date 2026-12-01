@@ -18,8 +18,12 @@ escrow and bonded-judge disputes on HSK Chain testnet (chain 133), plus an HSP
 3. **Bonded-judge disputes** — either side disputes; the judge rules and stakes max(10% of amount, 0.10 USDC); 48h appeal slashes the bond; 7 days of judge silence forces a full refund; 1% judge fee on executed rulings.
 4. **Agent payments** — ERC-8004-style registry, per-agent spend limit + expiry, instant revoke; human + agent gasless EIP-3009 (relayer submits, payer only signs).
 5. **HSP checkout** — hosted x402 Cart Mandate (ES256K JWT + HMAC-SHA256 QA API). Code-complete and offline-tested; **not live** until merchant onboarding completes.
-6. **MCP server** — 7 tools (`create_invoice`, `pay_invoice`, `pay_as_agent`, `get_invoice`, `list_invoices`, `register_agent`, `dispute_invoice`) for AI agents to use the contract directly.
+6. **MCP server** — 9 tools (`create_invoice`, `pay_invoice`, `pay_as_agent`, `get_invoice`, `list_invoices`, `register_agent`, `dispute_invoice`, `get_reputation`, `get_risk`) for AI agents to use the contract directly.
 7. **x402 agent payments** — `GET /api/x402/invoice/<invoiceId>` answers HTTP 402 with payment requirements; an agent signs an EIP-3009 authorization and retries with an `X-PAYMENT` header; the server settles into escrow and returns the settlement receipt. Live-proven on testnet (see below).
+8. **Pay-per-call x402 services** — `GET /api/x402/call/<service>` sells per-call services (`chain-report` 0.05 USDC, `address-report` 0.10 USDC) over the same rail: 402 → pay → escrow → result + receipt. Escrow-protected, unlike plain facilitators that pay the seller directly. Proven on primary (§E.1).
+9. **Counterparty risk screening** — deterministic allow/warn/block rules over on-chain history + operator blocklist, enforced before every x402/pay-per-call settlement: block → HTTP 403, no transaction sent. Rulebook at `GET /api/risk`; proven block/warn/allow (§E.2).
+10. **Settlement-backed reputation** — 0–1000 scores per merchant/payer/agent/judge folded only from contract events (primary-scoped headlines, per-instance stats reported). `GET /api/reputation[/<address>]`, cross-checked against direct contract reads (§E.3).
+11. **Agent Commerce Console** — `/console` shows the full loop live: solvency, step-by-step released invoice with tx links, pay-per-call catalog + settlements, interactive risk checker, reputation leaderboards, event feed (§E.4).
 
 ## x402 agent payments
 
@@ -68,6 +72,13 @@ Details:
 - **Safety rails** mirror the gasless relay: amount read from chain, invoice must be Open, signature verified against the token's EIP-712 domain before anything is sent, nonce must be unused (replay-proof on-chain), simulated first, rate limits + daily cap. A bad signature re-issues the 402 and sends nothing.
 - **Proof:** `web/scripts/x402-e2e.mjs` runs the whole flow against testnet; tx hashes in `docs/ONCHAIN-EVIDENCE.md` §D. Settlement is live-proven on the production deployment itself, on mock (§D.4: settlement tx `0x4f147a53…` → Paid → Released) and on primary with official USDC (§D.5: settlement tx `0x85fae06d…` → Paid → Released), both cast-verified. Settlement requires `RELAYER_PRIVATE_KEY` on the server (same env contract as `/api/relay`) — configured on production 1 Dec 2026; without it the endpoint still serves 402 requirements and declines settlement honestly.
 
+## Pay-per-call, risk screening, reputation, console
+
+- **Pay-per-call:** `GET /api/x402/call` lists services; `GET /api/x402/call/chain-report` (0.05 USDC) or `…/address-report?address=0x…` (0.10 USDC) without payment creates a primary invoice and answers 402; pay with `X-PAYMENT` and the server settles into escrow, runs the service, and returns the result + settlement receipt. Example client: `node web/scripts/x402-call.mjs chain-report`. Proof: settlements `0x13aaa8de…` and `0xb70a2223…` → Released (§E.1).
+- **Risk screening:** before settlement, both counterparties are screened against deterministic rules over contract-event history (disputes lost/opened, pending adverse rulings, refund rate, amount-vs-history anomalies, revoked/expired agents) plus an operator blocklist, scoped to the settling instance. Block → HTTP 403 and no transaction; warn → settles with reasons; allow → settles. Rulebook: `GET /api/risk`; check: `GET /api/risk/<address>?role=payer|merchant&amount=<raw>`. Proof: blocklisted payer blocked, 2-dispute-loss merchant blocked (authorization left unused on-chain), warned payer settled (`0xa67989bf…`), fresh payer allowed (§E.2). If the chain index is unreadable, screening degrades to blocklist-only and says so — never silently unscreened.
+- **Reputation:** `GET /api/reputation/<address>` returns per-role scores with full breakdowns; `GET /api/reputation` returns totals, leaderboards, recent events, and the live solvency read. Scores fold only from contract events; headline = primary instance. A merchant that lost 2 disputes scores 380/D; the demo merchant scores 501/C (§E.3).
+- **Console:** `/console` on the live demo shows the loop end-to-end with real tx links (§E.4). The MCP server mirrors risk + reputation as `get_risk` / `get_reputation` with identical decisions and scores (§E.5, smoke 24/24).
+
 ## Layout
 
 | Path | What |
@@ -83,8 +94,9 @@ Details:
 - ✅ Contract deployed + verified on three instances (primary official-USDC, mock, bridged — see `docs/ONCHAIN-EVIDENCE.md` §A).
 - ✅ Live flows: **primary instance 8/8 with official testnet USDC** (incl. gasless EIP-3009 B.2/B.4 — §B.12), mock instance 8/8, bridged instance 6/8 (its token has no EIP-3009). B.7 `executeRuling` time-locked on all three (mock/bridged executable 3 Dec morning, primary 3 Dec 21:41 WIB).
 - ✅ x402 agent payments: endpoint live-proven end-to-end on testnet (402 → settle → Paid → Released; bad signature rejected with no tx; replay settles nothing twice) on mock **and on primary with official USDC** — §D of the evidence doc.
+- ✅ Agent-commerce layer: pay-per-call x402 services, counterparty risk screening (block/warn/allow proven, blocked payments send no tx), settlement-backed reputation, Agent Commerce Console — §E of the evidence doc.
 - ✅ HSP modules: 16/16 offline tests (crypto cross-checked vs `openssl`).
-- ✅ MCP: builds, read tools live-verified (`list_invoices` total = 2).
+- ✅ MCP: 9 tools, builds, live smoke 24/24 (read tools + `get_risk`/`get_reputation` parity with the web API).
 - ✅ Web: `npm run build` passes; live demo at https://aevumpay-hsk.vercel.app.
 - ❌ Live HSP QA payment: UNTESTED — needs onboarding invite (draft at `~/workspace/hsk-hackathon/hsp-onboarding-draft.md`, DRAFT ONLY, never sent).
 

@@ -52,6 +52,9 @@ export default function HomePage() {
           <Link href="/dashboard" className="btn big ghost">
             View dashboard
           </Link>
+          <Link href="/console" className="btn big ghost">
+            Agent Commerce Console
+          </Link>
         </div>
         <div className="hero-stats">
           <div className="hero-stat">
@@ -112,6 +115,26 @@ export default function HomePage() {
           <p>
             Every payment emits a <code>Paid</code> event. The receipt page reads the chain — not a database — and links straight to the
             HSK explorer.
+          </p>
+        </div>
+        <div className="feature">
+          <div className="feature-icon">
+            <BoltIcon />
+          </div>
+          <h3>Pay-per-call x402, escrow-protected</h3>
+          <p>
+            Agents buy per-call services over HTTP 402 — chain reports, address reports — and the payment escrows until delivery is
+            confirmed, unlike plain facilitators that pay the seller instantly. <Link href="/console">See it live</Link>.
+          </p>
+        </div>
+        <div className="feature">
+          <div className="feature-icon">
+            <ShieldIcon />
+          </div>
+          <h3>Risk screening + reputation</h3>
+          <p>
+            Every settlement is screened against on-chain history: blocked counterparties get HTTP 403 and no transaction is sent.
+            Merchants, payers, agents, and judges carry settlement-backed reputation scores folded from contract events.
           </p>
         </div>
       </section>

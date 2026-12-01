@@ -16,6 +16,7 @@ import {
   x402Limits,
   type InvoiceState,
 } from "@/lib/x402";
+import { evaluatePaymentRisk, merchantRiskPreview } from "@/lib/risk";
 
 /**
  * x402 agent payments for one AevumPay invoice.
@@ -30,8 +31,14 @@ import {
  * An invoice that is already Paid/Disputed/Released/Refunded answers 200 with its status
  * (the x402 "resource unlocked" state); Cancelled/Expired answer 410. See src/lib/x402.ts
  * for the settlement rails and the two documented differences from vanilla x402 exact-EVM.
+ *
+ * Counterparty risk screening (src/lib/risk.ts) gates settlement: the 402 body carries a
+ * merchant-risk preview so the agent can see who it is paying before signing, and a blocked
+ * payer/merchant pair is refused with 403 — no transaction is sent. Warn-level pairs settle
+ * with the reasons attached to the response.
  */
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -111,8 +118,9 @@ async function handle(req: Request, params: Promise<{ invoiceId: string }>) {
 
   const resource = `${url.origin}/api/x402/invoice/${invoiceId}?instance=${state.instance.key}`;
   const requirements = paymentRequirements(state, invoiceId, resource, net.chain.id);
-  const paymentRequired = (error: string) =>
-    json({ x402Version: X402_VERSION, error, accepts: [requirements] }, 402);
+  const merchantRisk = await merchantRiskPreview(net, state.creator, state.instance.key);
+  const paymentRequired = (error: string, extra: Record<string, unknown> = {}) =>
+    json({ x402Version: X402_VERSION, error, accepts: [requirements], merchantRisk, ...extra }, 402);
 
   const header = req.headers.get("x-payment");
   if (!header) {
@@ -130,12 +138,26 @@ async function handle(req: Request, params: Promise<{ invoiceId: string }>) {
     return json({ error: "Too many payments from this address. Wait a minute." }, 429);
   }
 
+  // Counterparty risk screening before any settlement attempt (src/lib/risk.ts).
+  const risk = await evaluatePaymentRisk({ net, payer, merchant: state.creator, amount: state.amount, instance: state.instance.key });
+  if (risk.decision === "block") {
+    return json(
+      {
+        x402Version: X402_VERSION,
+        error: `Payment blocked by counterparty risk screening: ${risk.reasons.join(" ")}`,
+        risk,
+        accepts: [requirements],
+      },
+      403,
+    );
+  }
+
   const result = await settleX402Payment({ net, state, invoiceId, payment: parsed.payment });
   if (!result.ok) {
     // Verification failures re-issue the 402 with fresh requirements, per x402 convention;
     // conflicts and server-side blocks keep their own status.
-    if (result.status === 422) return paymentRequired(result.error);
-    return json({ x402Version: X402_VERSION, error: result.error, accepts: [requirements] }, result.status);
+    if (result.status === 422) return paymentRequired(result.error, { risk });
+    return json({ x402Version: X402_VERSION, error: result.error, risk, accepts: [requirements] }, result.status);
   }
   return json(
     {
@@ -149,6 +171,7 @@ async function handle(req: Request, params: Promise<{ invoiceId: string }>) {
       asset: state.token,
       status: result.statusAfter,
       statusLabel: STATUS_LABELS[result.statusAfter] ?? `status ${result.statusAfter}`,
+      risk,
     },
     200,
     { "X-PAYMENT-RESPONSE": paymentResponseHeader(result) },

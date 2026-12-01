@@ -17,6 +17,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { Contract, ethers, Interface, JsonRpcProvider, Wallet } from "ethers";
 import { z } from "zod";
 import { AEVUM_PAY_HSK_ABI } from "./abi.js";
+import { getReputation, getRisk, type InstanceKey } from "./reputationIndex.js";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -538,6 +539,46 @@ server.tool(
       contract: CONTRACT_ADDRESS,
       chainId: HSK_CHAIN_ID,
     });
+  },
+);
+
+// 8. get_reputation — settlement-backed score from contract events. Read-only.
+server.tool(
+  "get_reputation",
+  "Settlement-backed reputation for an address: 0-1000 scores (baseline 500) per role (merchant/payer/agent/judge) computed ONLY from AevumPayHSK contract events — releases, dispute outcomes, settled volume, rulings, slashed bonds. Headline scores use the primary (official testnet USDC) instance; per-instance and aggregate stats included. Same computation as GET /api/reputation on the web demo. Read-only — no PRIVATE_KEY needed.",
+  {
+    address: z.string().describe("Address to score (0x + 40 hex)."),
+  },
+  async ({ address }) => {
+    const addr = assertAddress(address, "address");
+    await assertChainId();
+    const result = await getReputation(provider, addr);
+    return textResult({ ...result, contract: CONTRACT_ADDRESS, chainId: HSK_CHAIN_ID });
+  },
+);
+
+// 9. get_risk — pre-settlement counterparty screening. Read-only.
+server.tool(
+  "get_risk",
+  "Counterparty risk check for a prospective payment: deterministic allow/warn/block decision from on-chain history (disputes lost/opened, pending adverse rulings, refund rate, amount-vs-history anomalies, revoked/expired agents, operator blocklist), scoped to the settling instance. Block means the web x402 rail refuses settlement with HTTP 403 and sends no transaction. Same rules as GET /api/risk. Read-only — no PRIVATE_KEY needed.",
+  {
+    payer: z.string().describe("Payer address (0x + 40 hex)."),
+    merchant: z.string().describe("Merchant (invoice creator) address (0x + 40 hex)."),
+    amount: z.string().describe('Payment amount in USDC, decimal string, e.g. "0.25".'),
+    instance: z.enum(["primary", "mock", "bridged"]).optional().describe("Settling instance (default primary)."),
+  },
+  async ({ payer, merchant, amount, instance }) => {
+    const payerAddr = assertAddress(payer, "payer");
+    const merchantAddr = assertAddress(merchant, "merchant");
+    const amountRaw = parseUsdc(amount);
+    await assertChainId();
+    const result = await getRisk(provider, {
+      payer: payerAddr,
+      merchant: merchantAddr,
+      amount: amountRaw,
+      instance: (instance ?? "primary") as InstanceKey,
+    });
+    return textResult({ ...result, amountUsdc: formatUsdc(amountRaw), contract: CONTRACT_ADDRESS, chainId: HSK_CHAIN_ID });
   },
 );
 

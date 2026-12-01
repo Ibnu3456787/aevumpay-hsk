@@ -55,7 +55,7 @@ PRIVATE_KEY=$(python3 -c "import json;print(json.load(open('../keys/deployer.jso
 | `USDC_ADDRESS` | No | `0x8FE3cB719Ee4410E236Cd6b72ab1fCDC06eF53c6` |
 | `PRIVATE_KEY` | Only for write tools | — (unset = reads only) |
 
-Read tools (`get_invoice`, `list_invoices`) work with no key. Write tools fail
+Read tools (`get_invoice`, `list_invoices`, `get_reputation`, `get_risk`) work with no key. Write tools fail
 with a clear `PRIVATE_KEY is not set` error when it is missing — no transaction
 is ever attempted without it. The server also refuses to transact if the RPC
 reports a chain other than 133.
@@ -78,7 +78,7 @@ reports a chain other than 133.
 }
 ```
 
-## Tools (7)
+## Tools (9)
 
 All amounts are **USDC decimal strings** (e.g. `"10.00"`, max 6 decimal places),
 converted to 6-decimal raw units with exact `BigInt` math — never floats.
@@ -96,6 +96,8 @@ ISO 8601 string; `0` / omitted = no expiry (create_invoice only).
 | `list_invoices` | `limit` (default 20, max 100). The contract has **no on-chain enumeration**, so this scans `InvoiceCreated` events via `eth_getLogs` from the deployment block **36,432,493** to latest in 5,000-block chunks, then enriches each id with `invoiceOf` + `statusOf`. Newest first. | No |
 | `register_agent` | `registerAgent(name, agentAddress, spendLimit, expiry)` — owner = signer; name unique among active agents; expiry must be in the future. Gas-only, no USDC moves. | Yes |
 | `dispute_invoice` | `openDispute(invoiceId, reason)` — only the payer or creator, only while the invoice is `Paid` (both checked up front, with a clear error otherwise). | Yes (payer/creator key) |
+| `get_reputation` | Settlement-backed reputation for an address: 0–1000 scores per role (merchant/payer/agent/judge) folded only from contract events (releases, dispute outcomes, settled volume, rulings, slashed bonds), primary-instance headline + per-instance/aggregate stats. Mirrors the web `GET /api/reputation/<address>` exactly. | No |
+| `get_risk` | Pre-settlement counterparty screening for a prospective payment (`payer`, `merchant`, `amount`, optional `instance`): deterministic allow/warn/block from on-chain history + operator blocklist, scoped to the settling instance. Block = the web x402 rail refuses with HTTP 403 and sends no transaction. Mirrors `GET /api/risk`. | No |
 
 ## Tests
 
@@ -104,7 +106,9 @@ npm test   # builds (tsc, strict) then runs test/smoke.mjs over stdio
 ```
 
 The smoke test spawns the server with **no** `PRIVATE_KEY`, lists the tools,
-calls `list_invoices` and `get_invoice` against the **live** HSK testnet, and
+calls `list_invoices`, `get_invoice`, `get_reputation`, and `get_risk` against
+the **live** HSK testnet (asserting the bad-merchant score 380 and the
+block/warn risk decisions from evidence §E.2–E.3), and
 checks input validation rejects a bad invoice id and a 7-decimal amount
 before any transaction is attempted. Write tools are deliberately not called
 by the smoke test (see blocker below).
@@ -121,7 +125,7 @@ Measured 30 Nov 2026 (evening WIB) against `https://testnet.hsk.xyz`:
 | Contract `token()` | ✅ `0x8FE3cB719Ee4410E236Cd6b72ab1fCDC06eF53c6` (testnet USDC) |
 | Deploy receipt | block 36,432,493, status `0x1`, contract address matches |
 | Deployer HSK balance (`0x376ec49B…76271`) | **0.09701079878484382 HSK** (enough for gas) |
-| Deployer testnet USDC balance | **0 USDC** — see blocker |
+| Deployer testnet USDC balance | **0 USDC** at 30 Nov measurement — funded with 100 USDC by HashKey on 1 Dec 2026 (see below) |
 | Contract USDC balance (escrow) | 0 USDC |
 | `list_invoices` (live) | ✅ Re-checked 30 Nov ~23:40 WIB after 2 demo invoices were created: `{ total: 2, returned: 2, fromBlock: 36432493, toBlock: 36433165, invoices: [...] }` — invoiceIds `0x2a9e0a07…e5d17` (block 36,433,035) and `0x0138e03e…f092b` (block 36,433,042) |
 | `get_invoice` `0x00…00` (live) | ✅ Clean error: `Invoice not found: 0x0000…0000 (no invoice with that id exists on-chain)` |
@@ -129,24 +133,22 @@ Measured 30 Nov 2026 (evening WIB) against `https://testnet.hsk.xyz`:
 | `create_invoice` amount `"10.1234567"` | ✅ Validation error (max 6 decimals), no tx sent |
 | Write tools without `PRIVATE_KEY` | ✅ Clean error: `PRIVATE_KEY is not set — write tools need it…` (verified separately for `create_invoice` and `pay_invoice`; no tx sent) |
 
-### ✅ Live-tested: `get_invoice`, `list_invoices` (read tools)
+### ✅ Live-tested: `get_invoice`, `list_invoices`, `get_reputation`, `get_risk` (read tools)
 
-### ⛔ UNTESTED — blocked on USDC: `pay_invoice`, `pay_as_agent`, `dispute_invoice`, `create_invoice`, `register_agent`
+Re-measured 1 Dec 2026 after HashKey funded the deployer with 100 testnet
+USDC (evidence §B intro): `npm test` passes 24/24, including
+`get_reputation` (bad merchant `disputesLost` 2, score 380) and `get_risk`
+(blocklisted payer → block, bad merchant → block, buyer → deployer → warn),
+matching the web API exactly (§E.5).
 
-**Blocker:** the deployer wallet `0x376ec49B6c4544a1Fa8BF6cf61947d26a9376271`
-holds **0 testnet USDC** (verified live via `eth_call` `balanceOf`, raw `0x0`).
-Any write that moves USDC (`pay_invoice`, `pay_as_agent`) will fail until
-USDC arrives — `pay_invoice` checks the balance up front and refuses with:
+### ⛔ MCP write tools not yet exercised live: `pay_invoice`, `pay_as_agent`, `dispute_invoice`, `create_invoice`, `register_agent`
 
-> `Insufficient testnet USDC: signer 0x376e… holds 0 USDC, invoice needs <amount> USDC. Get testnet USDC first — no transaction was sent.`
-
-Per the task, **no write tool was attempted live** while the deployer holds
-0 USDC — including the gas-only ones (`create_invoice`, `register_agent`),
-so no on-chain state was created by testing and `list_invoices` still
-correctly returns 0 invoices. Once testnet USDC is funded to the deployer,
-re-run `npm test` and then exercise one write (e.g. `create_invoice` for a
-small amount) to flip these to live-tested. **No transaction hash, balance,
-or test result in this README is invented — every value above was measured.**
+The USDC blocker above is gone (deployer funded 1 Dec), and the underlying
+contract write paths are live-proven through the Foundry flow suites (§B.12)
+and the x402 rails (§D, §E) — but the MCP write tools themselves have not
+been run against testnet yet, so they stay listed as untested here rather
+than claimed. **No transaction hash, balance, or test result in this README
+is invented — every value above was measured.**
 
 ## Security notes
 

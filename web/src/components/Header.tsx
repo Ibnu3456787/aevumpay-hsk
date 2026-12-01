@@ -15,6 +15,7 @@ const links = [
   { href: "/invoices/new", label: "New invoice" },
   { href: "/agents", label: "Agents" },
   { href: "/activity", label: "Activity" },
+  { href: "/console", label: "Console" },
   { href: "/docs", label: "Docs" },
 ];
 

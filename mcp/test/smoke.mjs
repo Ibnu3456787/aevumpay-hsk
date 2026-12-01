@@ -30,6 +30,8 @@ const EXPECTED_TOOLS = [
   "list_invoices",
   "register_agent",
   "dispute_invoice",
+  "get_reputation",
+  "get_risk",
 ];
 
 let nextId = 1;
@@ -106,7 +108,7 @@ try {
 
   const list = await request("tools/list");
   const names = (list.result?.tools ?? []).map((t) => t.name);
-  check("tools/list returns 7 tools", names.length === 7, `got ${names.length}: ${names.join(", ")}`);
+  check("tools/list returns 9 tools", names.length === 9, `got ${names.length}: ${names.join(", ")}`);
   for (const t of EXPECTED_TOOLS) {
     check(`tool present: ${t}`, names.includes(t));
   }
@@ -154,6 +156,60 @@ try {
     badAmtText.includes("at most 6 decimal places"),
     badAmtText.slice(0, 160),
   );
+
+  // Live read 3: get_reputation for the demo bad merchant (lost 2 disputes in
+  // the §E.2 staging) — score must reflect the two losses.
+  const rep = await request("tools/call", {
+    name: "get_reputation",
+    arguments: { address: "0xDa10dA913D33e3523F8E23e1B259cA44012339Bf" },
+  });
+  check("get_reputation: no MCP error", !rep.error, rep.error ? JSON.stringify(rep.error) : "");
+  const repData = JSON.parse(toolText(rep));
+  check(
+    "get_reputation: bad merchant disputesLost == 2 on primary",
+    repData.stats?.merchant?.disputesLost === 2,
+    `disputesLost=${repData.stats?.merchant?.disputesLost}`,
+  );
+  check(
+    "get_reputation: bad merchant score below baseline (500 - 120 = 380)",
+    repData.reputation?.merchant?.score === 380,
+    `score=${repData.reputation?.merchant?.score}`,
+  );
+
+  // Live read 4: get_risk — blocklisted demo payer must block; bad merchant
+  // must block on history; flow buyer vs deployer must warn.
+  const riskBlock = await request("tools/call", {
+    name: "get_risk",
+    arguments: {
+      payer: "0x22645C846Be438b60aBEa2e784aab1F58651f32c",
+      merchant: "0x376ec49B6c4544a1Fa8BF6cf61947d26a9376271",
+      amount: "0.05",
+    },
+  });
+  const riskBlockData = JSON.parse(toolText(riskBlock));
+  check("get_risk: blocklisted payer → block", riskBlockData.decision === "block", `decision=${riskBlockData.decision}`);
+
+  const riskHist = await request("tools/call", {
+    name: "get_risk",
+    arguments: {
+      payer: "0x5473195D17341f52F7aC83d034E0eA430BFAd2ee",
+      merchant: "0xDa10dA913D33e3523F8E23e1B259cA44012339Bf",
+      amount: "0.25",
+    },
+  });
+  const riskHistData = JSON.parse(toolText(riskHist));
+  check("get_risk: bad merchant → block (history)", riskHistData.decision === "block", `decision=${riskHistData.decision}`);
+
+  const riskWarn = await request("tools/call", {
+    name: "get_risk",
+    arguments: {
+      payer: "0x59b684FfF7cd66073cC83685C91Fe2C767329901",
+      merchant: "0x376ec49B6c4544a1Fa8BF6cf61947d26a9376271",
+      amount: "0.25",
+    },
+  });
+  const riskWarnData = JSON.parse(toolText(riskWarn));
+  check("get_risk: buyer → deployer → warn", riskWarnData.decision === "warn", `decision=${riskWarnData.decision}`);
 } catch (err) {
   console.log("FAIL  smoke harness error:", err.message);
   failures++;
