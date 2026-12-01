@@ -693,3 +693,21 @@ Balances after §E.8: deployer 94,100,000, buyer 3,250,000, agent 500,000
 released back to the deployer). Regression: the §D mock x402 e2e still
 passes end-to-end after the verify/settle refactor (bad-signature 402
 unchanged).
+
+### E.9 Production verification of §E.7–§E.8 (commit c18eab1)
+
+Pushed (commit `c18eab1175d0bfeca8c3ec2153cf50bfbeaa88f9`); Vercel serves
+`/verify`, `/api/approvals`, `/api/evidence/<id>` (HTTP 200).
+
+| Check | Result |
+|---|---|
+| Bundle verify on production (invoice `0x135a4cae…`, the §E.8 approved agent payment) | All checks PASS against `https://aevumpay-hsk.vercel.app/api/evidence/…`: checksum, invoice fields, solvency 1,000,000 + 100,000 = 1,100,000, timeline InvoiceCreated (36,476,513) → Paid (36,476,525) → Released (36,476,528) |
+| Approval queue on production — agent-owner path | Invoice `0x3dfd5febf01f81598e7339cd81d4db4ac36879d454675c35525481e4aee3939c` (create tx `0x20be2b12…`); agent payment 2.50 USDC → HTTP 202 held (approver = deployer, agent-owner); wrong signer → 403; owner approval → settlement tx `0x7808e36674d1acd64bbd7a725af789bd419b6b8451d317a7bf16ed543d0c396e` (block 36,476,792) → confirm tx `0x10c7453b…` (block 36,476,795) → Released |
+| Approval queue on production — reject path | Invoice `0x10303ce22bb1b1486c75de61cc8d7e956ebba19ca26103d0b161d8fafb4411c7` (create tx `0xe4c0d0f4…`); buyer payment → 202 held → rejected; `statusOf` 0, `authorizationState` false, buyer balance unchanged 3,250,000 |
+
+Final primary balances after §E: deployer 93,600,000, buyer 3,250,000,
+judge 100,000, agent 1,000,000, fresh payer 500,000, bad merchant 100,000,
+blocked payer 100,000, service merchant (relayer) 300,000 (three 0.05/0.10
+pay-per-call releases + production call), contract 1,100,000 (B.7 escrow +
+bond, untouched; `solvencyOk()` true). The fresh judges' invoices
+(`0xb9e214f3…` primary, `0x69bbb3eb…` mock) remain Open and payable.
