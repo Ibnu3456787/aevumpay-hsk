@@ -707,7 +707,8 @@ Pushed (commit `c18eab1175d0bfeca8c3ec2153cf50bfbeaa88f9`); Vercel serves
 
 Final primary balances after §E: deployer 93,600,000, buyer 3,250,000,
 judge 100,000, agent 1,000,000, fresh payer 500,000, bad merchant 100,000,
-blocked payer 100,000, service merchant (relayer) 300,000 (three 0.05/0.10
-pay-per-call releases + production call), contract 1,100,000 (B.7 escrow +
-bond, untouched; `solvencyOk()` true). The fresh judges' invoices
+blocked payer 100,000, service merchant (relayer) 250,000 (four pay-per-call
+releases: 0.05 + 0.10 local, 0.05 + 0.05 production), contract 1,100,000
+(B.7 escrow + bond, untouched; `solvencyOk()` true) — summing to exactly
+the 100,000,000 received from HashKey. The fresh judges' invoices
 (`0xb9e214f3…` primary, `0x69bbb3eb…` mock) remain Open and payable.
