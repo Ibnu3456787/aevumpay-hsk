@@ -269,6 +269,20 @@ exactly the 10,000,000 total supply (money-in == money-out on every path).
 The slashed B.8 bond (100,000) splits 50,000 to the payer and 50,000 to the
 creator, matching the mock run's accounting.
 
+### B.11 — Demo-video shoot (1 Dec 2026 ~00:5x WIB, mock instance)
+
+Filmed on the mock instance `0x1Ae9…6754` (the video at `demo/aevumpay-hsk-demo.mp4`, 134.6 s, 1280×720). Three invoices, all real on-chain transactions:
+
+| Invoice | Amount / memo | Final state |
+|---|---|---|
+| V1 `0x6831d0456e60b75ed35bcfcfb6283b5c4e55fcf3ac89688c5b6014a1d20be561` | 0.50 USDC, "Demo video — Web design", judge `0x11A114…` | Paid by buyer `0x59b6…9901`, then Released via `confirmDelivery` |
+| V3 `0x811a0b57f976fd22c1e04da51b4a54058214e4b78a26415853d8fbd56f86c764` | 0.50 USDC, "Demo video — Agent pay", judge `0x11A114…` | Paid by agent demo-bot-2 `0x271a…b021` (owner deployer, limit 2.00, spent 0.50), then agent revoked |
+| V4 `0x3dfd5febf01f81598e7339cd81d4db4ac36879d454675c35525481e4aee3939c` | 0.30 USDC, "Demo video — Dispute", judge `0x9887…Ea9c9` | Paid by buyer, disputed ("Delivery never arrived"), ruled **Release**, judge bond 0.10 USDC, appeal window until 3 Dec 2026 ~00:55 WIB |
+
+Agent used on camera: demo-bot-2 `0x271aca6354C601e66b065e351Ea6E99DF828b021` (limit 2.00 USDC, 7-day expiry; registered, paid, revoked). A first agent, demo-bot `0xE7EE…6a8`, was registered and revoked during filming setup; the agents list shows two demo-bot-2 cards because the name was freed on revoke and re-registered (two `AgentRegistered` events for the same address).
+
+**Why the mock instance, not the bridged one:** the bridged USDC (`0xE585…a48`, OptimismMintableERC20) reports `decimals() = 18` but its raw amounts are 6-decimal scale. The web UI therefore parsed a 0.50-USDC bridged invoice as 5e17 raw units; `approve` succeeded, but `pay` simulation reverted (buyer holds 3,050,000 raw). That bridged invoice (`0x2d29bf09a61fd15d68ec032f44e7003d1f37610965ec70d1dc1260e4ade22190`, "Demo video — Web design") is junk and unpayable through the UI — left as-is, harmless. The mock instance exists precisely so every flow can be executed and filmed end-to-end; the video's evidence card labels all three instances honestly.
+
 ## C. HSP integration status
 
 | Piece | Status |
