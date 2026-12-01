@@ -294,7 +294,7 @@ Agent used on camera: demo-bot-2 `0x271aca6354C601e66b065e351Ea6E99DF828b021` (l
 | Merchant keypair (ES256K) | ✅ Generated 30 Nov; public key in `hsp-onboarding-draft.md`, private key mode 600 at `hsp/keys/merchant_private_key.pem` (never committed) |
 | HSP onboarding draft | ✅ `~/workspace/hsk-hackathon/hsp-onboarding-draft.md` (DRAFT ONLY, never sent) |
 | MCP server (7 tools) | ✅ Built + tested (see `mcp/`); read tools live-verified (`list_invoices` total = 2, `get_invoice` live read); write tools UNTESTED (no USDC, no write attempted) |
-| Web dashboard (Next.js) | ✅ Ported + built (see `web/`); `npm run build` passes; live at https://aevumpay-hsk.vercel.app; `/api/relay` + `/api/x402/invoice/<id>` routes included (settlement needs `RELAYER_PRIVATE_KEY` set on the deployment) |
+| Web dashboard (Next.js) | ✅ Ported + built (see `web/`); `npm run build` passes; live at https://aevumpay-hsk.vercel.app; `/api/relay` + `/api/x402/invoice/<id>` routes included (production relayer configured 1 Dec 2026; production x402 settlement live-proven in §D.4) |
 | Live HSP QA payment | ❌ UNTESTED — needs merchant onboarding invite (see `hsp-onboarding-draft.md`); NOT claimed |
 
 ## D. x402 agent payments (1 Dec 2026)
@@ -339,11 +339,33 @@ Invoice `0xa7a32b5180a8be2ac195438b3121fc584b7fdde09e5afda83d02d81b40158316` (cr
 
 | Instance | Invoice | Amount | Create tx | Endpoint behavior |
 |---|---|---|---|---|
-| mock | `0x6adbf0d2831caed59e3a3cdb5d3f6ad5fe27c00e38b05ac912074dea62015eeb` | 0.25 MockUSDC | `0x59d4129b13450a13bfccd0e35e97195356078282806fe07e22d743b4e84c1f57` (36,468,121) | 402 with MockUSDC requirements; settles end-to-end (D.1/D.2 path) |
+| mock | `0x6adbf0d2831caed59e3a3cdb5d3f6ad5fe27c00e38b05ac912074dea62015eeb` | 0.25 MockUSDC | `0x59d4129b13450a13bfccd0e35e97195356078282806fe07e22d743b4e84c1f57` (36,468,121) | **Settled on the production deployment 1 Dec 2026** (see §D.4) → Released; replaced by the fresh invoice below |
+| mock | `0x69bbb3eb600e9ab1d61a1be9717b8229282915ff258f2ad40b36bd67b4607a97` | 0.25 MockUSDC | `0xe18f385eb9b77a78b385c464629d4d8c23d32856bf7f02e226ad8078f03fd3c3` (36,471,919) | 402 with MockUSDC requirements on production (verified 1 Dec 2026); settles end-to-end (D.1/D.2/D.4 path); open until 8 Dec 2026 |
 | primary | `0x72e9ae82e46d975061c8c6c44a524582a623a5f4d2900ce9ba727c2508c2037c` | 0.50 USDC | `0x30f687af3b7ff0088c1b1552d486e4480870e9e574b8b05168b37f3d9cf25fe4` (36,468,123) | 402 with official-USDC requirements (asset `0x8FE3…53c6`, EIP-3009 probe true); settlement activates when a payer holds official testnet USDC — identical code path |
 
-Honest limits: settlement on the live deployment needs `RELAYER_PRIVATE_KEY` configured
-(same env contract as `/api/relay`); without it the endpoint serves 402 requirements and
-declines settlement with a 503. The bridged instance's token has no EIP-3009 — the
-endpoint reports that in the 402 body (`extra.eip3009: false`) and refuses settlement.
-No HSP live payment is claimed anywhere in this section.
+Honest limits: the production deployment's relayer is configured
+(`RELAYER_PRIVATE_KEY`, set 1 Dec 2026) and production settlement is live-proven
+in §D.4; §D.1/§D.2 were produced against the identical build running locally.
+The bridged instance's token has no EIP-3009 — the endpoint reports that in the
+402 body (`extra.eip3009: false`) and refuses settlement. No HSP live payment
+is claimed anywhere in this section.
+
+### D.4 — Production settlement (live deployment, 1 Dec 2026)
+
+After `RELAYER_PRIVATE_KEY` was configured on the Vercel production deployment
+(redeploy Ready, commit `d0dd1ed`), the D.3 mock live-proof invoice
+`0x6adbf0d2831caed59e3a3cdb5d3f6ad5fe27c00e38b05ac912074dea62015eeb`
+(0.25 MockUSDC, payer = buyer `0x59b684FfF7cd66073cC83685C91Fe2C767329901`) was
+paid through the **production** endpoint `https://aevumpay-hsk.vercel.app`
+(`web/scripts/x402-pay.mjs` against production). Pre-state (cast): `statusOf` = 0
+(Open), `authorizationState(buyer, nonce)` = false, buyer 993,150,000,
+escrow 3,100,000.
+
+| Step | Tx | Block | Verified |
+|---|---|---|---|
+| GET (no header) on production | — | — | HTTP 402, `maxAmountRequired` 250000, asset MockUSDC, nonce `0x6772629f…` |
+| GET + X-PAYMENT → settlement (`payWithAuthorization`, sent by relayer `0x8080274E…`) | `0x4f147a53c8fc79ba78d3c94eccc4c95181ff1fb8f6f44f66032e66ae2e4b97b0` | 36,471,890 | HTTP 200 + `X-PAYMENT-RESPONSE`; receipt status 1 (success), gasUsed 118,490; logs: InvoicePaid + AuthorizationUsed + Transfer buyer→escrow 250,000; `statusOf` = 1 (Paid); buyer 992,900,000 (−250,000), escrow 3,350,000 (+250,000) — cast-verified; `authorizationState(buyer, nonce)` = true |
+| confirmDelivery (by buyer) | `0x34b6635791a88713d874ff8b82cab71245c064ad352043dd8fff711142058c6f` | 36,471,916 | receipt status 1 (success), gasUsed 59,057; `statusOf` = 3 (Released); creator (deployer) 1,004,050,000 → 1,004,300,000 (+250,000), escrow 3,350,000 → 3,100,000 |
+| GET settled invoice on production | — | — | HTTP 200 paid-state body (`status` 3, `statusLabel` "Released", `paid` true) |
+| Fresh judges' invoice created (0.25 MockUSDC, due 8 Dec 2026 22:00 WIB) | `0xe18f385eb9b77a78b385c464629d4d8c23d32856bf7f02e226ad8078f03fd3c3` | 36,471,919 | receipt status 1 (success); invoice `0x69bbb3eb600e9ab1d61a1be9717b8229282915ff258f2ad40b36bd67b4607a97`, `statusOf` = 0 (Open); production endpoint returns HTTP 402 with correct requirements (250000, MockUSDC, nonce `0xc120fa1d…`) |
+| Primary invoice re-check (read-only) | — | — | HTTP 402 with official-USDC requirements (500000, asset `0x8FE3…53c6`, `eip3009` true); no settlement attempted on primary |

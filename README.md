@@ -40,12 +40,12 @@ payer confirms delivery ──▶ Released to the merchant (same as every AevumP
 Try it against the live proof invoice (mock instance, 0.25 MockUSDC, open until 8 Dec):
 
 ```bash
-curl -i "https://aevumpay-hsk.vercel.app/api/x402/invoice/0x6adbf0d2831caed59e3a3cdb5d3f6ad5fe27c00e38b05ac912074dea62015eeb?instance=mock"
+curl -i "https://aevumpay-hsk.vercel.app/api/x402/invoice/0x69bbb3eb600e9ab1d61a1be9717b8229282915ff258f2ad40b36bd67b4607a97?instance=mock"
 # → HTTP 402 with the payment requirements
 
 # pay it with the example agent client (needs MockUSDC, no gas):
 PAYER_PRIVATE_KEY=0x… node web/scripts/x402-pay.mjs \
-  0x6adbf0d2831caed59e3a3cdb5d3f6ad5fe27c00e38b05ac912074dea62015eeb \
+  0x69bbb3eb600e9ab1d61a1be9717b8229282915ff258f2ad40b36bd67b4607a97 \
   --base https://aevumpay-hsk.vercel.app --instance mock
 ```
 
@@ -54,7 +54,7 @@ Details:
 - **Instances.** `?instance=mock|primary|bridged` pins one deployment; without it the endpoint discovers which instance holds the invoice. The settlement token is always read from that instance's own `token()`. The primary instance (official testnet USDC) serves identical 402 requirements today and settles through the identical code path the moment its USDC is funded; the mock instance is where settlement is live-proven. The bridged-USDC token has no EIP-3009, so the endpoint says so plainly instead of failing obscurely.
 - **Two documented differences from vanilla x402 exact-EVM**, both forced by invoice escrow: the authorization type is `ReceiveWithAuthorization` (only the payee contract can submit it), and `payTo` is the escrow contract, not the merchant. The signed nonce must be `authorizationNonce(invoiceId)`, binding each authorization to one invoice on one instance.
 - **Safety rails** mirror the gasless relay: amount read from chain, invoice must be Open, signature verified against the token's EIP-712 domain before anything is sent, nonce must be unused (replay-proof on-chain), simulated first, rate limits + daily cap. A bad signature re-issues the 402 and sends nothing.
-- **Proof:** `web/scripts/x402-e2e.mjs` runs the whole flow against testnet; tx hashes in `docs/ONCHAIN-EVIDENCE.md` §D. Settlement requires `RELAYER_PRIVATE_KEY` on the server (same env contract as `/api/relay`); without it the endpoint still serves 402 requirements and declines settlement honestly.
+- **Proof:** `web/scripts/x402-e2e.mjs` runs the whole flow against testnet; tx hashes in `docs/ONCHAIN-EVIDENCE.md` §D. Settlement is also live-proven on the production deployment itself (§D.4: settlement tx `0x4f147a53…` → Paid → Released, cast-verified). Settlement requires `RELAYER_PRIVATE_KEY` on the server (same env contract as `/api/relay`) — configured on production 1 Dec 2026; without it the endpoint still serves 402 requirements and declines settlement honestly.
 
 ## Layout
 

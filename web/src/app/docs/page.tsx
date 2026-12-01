@@ -116,9 +116,10 @@ export default function DocsPage() {
             into escrow via <code>payWithAuthorization</code>, and returns 200 with an <code>X-PAYMENT-RESPONSE</code> settlement receipt.
             Replays settle nothing twice (the nonce is consumed on-chain), and a bad signature re-issues the 402 without sending anything.
             Try it:{" "}
-            <code>curl -i "https://aevumpay-hsk.vercel.app/api/x402/invoice/0x6adbf0d2831caed59e3a3cdb5d3f6ad5fe27c00e38b05ac912074dea62015eeb?instance=mock"</code>{" "}
-            — or pay it with the example agent client, <code>web/scripts/x402-pay.mjs</code> in the repo. Settlement is live-proven on the
-            mock instance (tx hashes in <code>ONCHAIN-EVIDENCE.md</code> §D); the primary instance serves identical requirements and settles
+            <code>curl -i "https://aevumpay-hsk.vercel.app/api/x402/invoice/0x69bbb3eb600e9ab1d61a1be9717b8229282915ff258f2ad40b36bd67b4607a97?instance=mock"</code>{" "}
+            — or pay it with the example agent client, <code>web/scripts/x402-pay.mjs</code> in the repo. Settlement is live-proven on
+            this production deployment (settlement tx <code>0x4f147a53…</code> → Paid → Released; full tx table in{" "}
+            <code>ONCHAIN-EVIDENCE.md</code> §D); the primary instance serves identical requirements and settles
             through the same code path once its official testnet USDC is funded.
           </p>
         </section>
