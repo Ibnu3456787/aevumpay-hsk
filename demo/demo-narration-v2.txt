@@ -1,0 +1,36 @@
+# AevumPay HSK — demo video v2 narration (English)
+# One section per scene; each is synthesized separately so audio aligns with footage.
+# Target ~2m30s total. Every claim maps to docs/ONCHAIN-EVIDENCE.md §B.12/§D.5/§E.
+
+[title]
+AevumPay HSK. Agent commerce payments on HashKey Chain.
+
+[problem]
+AI agents need to pay for work and services. But a plain transfer has no invoice, no limits, no escrow, and no recourse. AevumPay HSK is the missing payment layer.
+
+[primary]
+This is the primary contract, on official testnet USDC. HashKey funded it with one hundred USDC, and all eight flows run live on it: standard, gasless, agent, refund, cancel, dispute, and appeal. Every balance still sums to exactly one hundred. Solvency: proven.
+
+[invoice]
+A merchant creates an invoice and shares a link. The buyer pays the exact amount into escrow — the seller can't touch it until delivery is confirmed. Then it releases. This one settled through our production endpoint.
+
+[x402]
+Agents pay per call over x402. No payment header? The server answers 402 and creates an escrow invoice on the spot. The agent signs, retries — and the payment settles into escrow on the primary contract, not straight to the seller.
+
+[risk]
+Every settlement is screened first. Counterparties earn their history on chain — and bad actors are stopped before any transaction is sent. This payer is blocklisted: HTTP 403, no settlement, funds never move. Clean counterparties settle instantly.
+
+[approval]
+Agents spend inside owner-set limits. Above a soft limit, the payment is verified, then held — nothing moves until the owner approves with a signature. Here an agent payment of two fifty waits, the owner approves, and it settles. Reject it, and nothing happens on chain.
+
+[dispute]
+When delivery fails, either side can dispute. The judge stakes a bond to rule — and a bad ruling can be appealed. Here the appeal overturned the judge, refunded the buyer, and slashed the bond. Honest judging is the only profitable strategy.
+
+[reputation]
+Every release, refund, and dispute feeds a settlement-backed reputation score, computed only from contract events. Merchants, payers, agents, and judges all carry their record with them.
+
+[console]
+The Agent Commerce Console shows the whole loop live: solvency, settlements, risk decisions, and reputation — every number folded from chain events, nothing hard-coded. Any invoice exports an evidence bundle anyone can verify.
+
+[end]
+AevumPay HSK is live on the HSK testnet today — invoices, escrow, x402, risk screening, approvals, disputes, and reputation, all proven on official USDC. HSP onboarding is requested from HashKey. Demo, evidence, and code are in the description.
