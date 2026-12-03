@@ -94,14 +94,23 @@ official testnet USDC to the deployer on 1 Dec 2026 20:51 WIB (tx
 `0xc99d2da064df109d5d97ca898cf3b3409f97dfc5502bdb727d92d674fe798d34`,
 block 36,473,150, sender `0x3797E35C26eB23432b62BBb209f4076f180d5605`,
 receipt status 1, Transfer log 100,000,000 raw — cast-verified), unblocking
-the primary run. B.7 `executeRuling` is time-locked on ALL THREE live
-instances: mock until **Thu 3 Dec 2026 06:13:46 WIB** (`appealUntil`
-1796253226), bridged until **Thu 3 Dec 2026 06:33:56 WIB** (`appealUntil`
-1796254436) — both executable before the 11:00 WIB submission deadline
-(follow-up cron `hsk-b7-execute-ruling-dec3`, moved to 3 Dec 06:45 WIB to
-cover both) — and primary until **Thu 3 Dec 2026 21:41:30 WIB**
-(`appealUntil` 1796308890), i.e. after the submission close; its execution
-is a post-close follow-up, recorded in §B.12.
+the primary run. B.7 `executeRuling` was time-locked on ALL THREE live
+instances. **Mock and bridged were EXECUTED on Thu 3 Dec 2026 morning,
+ahead of the 11:00 WIB submission deadline** (follow-up cron
+`hsk-b7-execute-ruling-dec3`, 06:45 WIB): mock tx
+`0xd73044b17b39d924492a5ec7575c05cc58299bd917b5efef4cb4b41f81dea156`
+(block 36,534,280, 06:46:56 WIB) → Released; bridged tx
+`0xa8bb625467f73591ad9f37c9c9d5dda305ecc37c6f9ba5fc562ef5d96a888a29`
+(block 36,534,306, 06:47:48 WIB) → Released (see §B.9/§B.10). Correction
+to the figures first written here: the on-chain `appealUntil` values are
+mock 1796253354 (3 Dec 06:15:54 WIB) and bridged 1796254530 (3 Dec
+06:35:30 WIB) — 128 s / 94 s later than the 1796253226 / 1796254436
+first recorded; execution waited for the on-chain windows. Primary was
+**EXECUTED on Thu 3 Dec 2026 21:53:54 WIB** (post-close follow-up, cron
+`hsk-primary-b7-execute-dec3`; `appealUntil` 1796308890 = 21:41:30 WIB):
+tx `0xbc008637a1d1e49cd73a400ddade19dd5a4117bf02c926b9300c9fa733432cc4`
+(block 36,561,489) → Released (see §B.12). **B.7 is now complete on all
+three instances.**
 
 The deployer initially held HSK (gas) but **0 official testnet USDC**. The real USDC is a
 Circle FiatToken (masterMinter `0x869b62692DED4119393De31f96114eA0088783C4`); the
@@ -160,7 +169,7 @@ MCP `list_invoices` re-checked after creation: **total = 2** (toBlock
 | B.4 | Agent gasless (`payAsAgentWithAuthorization`) | ✅ Released (status 3), 0.60 mock USDC; agent spent 1,350,000 total | ⛔ IMPOSSIBLE — bridged token has no EIP-3009 (see §A.3) | ✅ Released (status 3), 0.60 official USDC; agent spent 1,350,000 total |
 | B.5 | Refund (creator refunds from escrow) | ✅ Refunded (status 4), 0.40 mock USDC | ✅ Refunded (status 4), 0.40 bridged USDC | ✅ Refunded (status 4), 0.40 official USDC |
 | B.6 | Cancel (creator cancels open invoice) | ✅ Cancelled (status 5), 0.30 mock USDC | ✅ Cancelled (status 5), 0.30 bridged USDC | ✅ Cancelled (status 5), 0.30 official USDC |
-| B.7 | Dispute path (open → rule + bond → execute) | ✅ Disputed (status 2), ruled Release, bond 100,000; `executeRuling` TIME-LOCKED until 3 Dec 06:13:46 WIB | ✅ Disputed (status 2), ruled Release, bond 100,000; `executeRuling` TIME-LOCKED until 3 Dec 06:33:56 WIB | ✅ Disputed (status 2), ruled Release, bond 100,000; `executeRuling` TIME-LOCKED until 3 Dec 21:41:30 WIB |
+| B.7 | Dispute path (open → rule + bond → execute) | ✅ **Released (status 3)** — ruled Release, bond 100,000; `executeRuling` executed 3 Dec 06:46:56 WIB, tx `0xd73044b1…` (block 36,534,280) | ✅ **Released (status 3)** — ruled Release, bond 100,000; `executeRuling` executed 3 Dec 06:47:48 WIB, tx `0xa8bb6254…` (block 36,534,306) | ✅ **Released (status 3)** — ruled Release, bond 100,000; `executeRuling` executed 3 Dec 21:53:54 WIB, tx `0xbc008637…` (block 36,561,489) |
 | B.8 | Appeal path (appeal slashes judge bond) | ✅ Refunded (status 4), 1.00 + bond/2 to payer, bond−bond/2 to creator | ✅ Refunded (status 4), 1.00 + bond/2 to payer, bond−bond/2 to creator | ✅ Refunded (status 4), 1.00 + bond/2 to payer, bond−bond/2 to creator |
 
 ### B.9 — Live flows on the MockUSDC instance (Route C, 1 Dec 2026 ~06:5x WIB)
@@ -195,7 +204,7 @@ Status codes: 0 Open, 1 Paid, 2 Disputed, 3 Released, 4 Refunded,
 | B.7 pay | | `0x85bd22f1f1dea1e2a27b4013411a7d4a259afda28074fad9be245c76f95d7757` | 36,446,945 |
 | B.7 openDispute → Disputed | | `0x198c1c522836c9ff2d8b108ba77202230baf6b2d120f083b3992dc05312f25f8` | 36,446,947 |
 | B.7 ruleDispute (Release, bond 100,000) | | `0xdb906cfdc6a713ccd1ac1fe7f51a09c7431cceee9c0567ac90f4544b0187f436` | 36,446,949 |
-| B.7 executeRuling | | **PENDING — callable after 3 Dec 2026 06:13:46 WIB** (`appealUntil` 1796253226) | — |
+| B.7 executeRuling → Released | | `0xd73044b17b39d924492a5ec7575c05cc58299bd917b5efef4cb4b41f81dea156` | 36,534,280 |
 | B.8 create (1.00) | `0xe1ee98d4…` | `0x512e659f7b88eb44d8d9cf298bf962a9111e7663253e34fc158f12b9c3341e13` | 36,446,951 |
 | B.8 pay | | `0x044696c9e25f4d7ce3c298739ecf506c79f0f80dad06e25a4b4ed2b56978fc6d` | 36,446,952 |
 | B.8 openDispute → Disputed | | `0xcb33e087f80a8c278e0364976642f1b2eae0eaa1c1e8a1fbf0fcab64b1a6f31d` | 36,446,954 |
@@ -217,12 +226,33 @@ B.8 `0xe1ee98d494be758a94f1c49167cb1636f98237583f5ef5debf3aaf7c064495c1`.
 — `invoiceId = keccak256(creator, nonce)` with the same creator and nonces;
 they are different invoices on a different contract.)
 
-Final state (independent re-read): `escrowTotal` = 1,000,000 (B.7),
+Final state at flow-suite end (independent re-read): `escrowTotal` = 1,000,000 (B.7),
 `bondTotal` = 100,000 (B.7), `escrowBalance` = 1,100,000, `solvencyOk()` = true.
 Final mock balances (independent re-read): deployer 1,001,550,000, buyer
 997,550,000, judge 999,800,000, agent 0 — sums with the contract's 1,100,000
 to exactly the 3,000,000,000 total supply (money-in == money-out on every
 path).
+
+**B.7 `executeRuling` — EXECUTED 3 Dec 2026 06:46:56 WIB** (block
+timestamp 1796255216; on-chain `appealUntil` 1796253354 = 06:15:54 WIB —
+the 1796253226 first recorded above was 128 s early vs chain; execution
+waited for the on-chain window). Called by the judge
+`0x9887fdcD0687ef1Db4e12D706D663B28218Ea9c9` after an `eth_call`
+simulation passed; tx
+`0xd73044b17b39d924492a5ec7575c05cc58299bd917b5efef4cb4b41f81dea156`,
+block 36,534,280, receipt status 1 (success), gasUsed 76,178 @
+1,000,000,001 wei. Logs: `RulingExecuted` (release = true, fee 10,000,
+bond 100,000) + Transfer contract → creator 990,000 + Transfer contract →
+judge 110,000. Verified final state (independent re-read): B.7
+`statusOf` = 3 (Released), ruling Release; creator 1,005,800,000 →
+1,006,790,000 (+990,000 = amount − 1% fee), judge 999,700,000 →
+999,810,000 (+110,000 = bond + fee), payer unchanged 991,400,000;
+contract `escrowTotal` 2,900,000 → 1,900,000, `bondTotal` 200,000 →
+100,000, `escrowBalance` 3,100,000 → 2,000,000, `solvencyOk()` = true
+(the remaining 1,900,000 + 100,000 belongs to later demo/x402 invoices
+§B.11/§D, untouched). Balances sum with the contract's 2,000,000 to
+exactly the 3,000,000,000 total supply. **B.7 is complete on the mock
+instance: all 8 flows now end in a final state.**
 
 ### B.10 — Live flows on the bridged-USDC instance (Route A, 1 Dec 2026 ~06:3x WIB)
 
@@ -255,7 +285,7 @@ B.2/B.4 are SKIPPED by design — the bridged token has no EIP-3009 (see
 | B.7 pay | | `0xb8d0778f1a5ab739c112e4b228b9fcb5d5cc80c22b33979c3f9ba29154165787` | 36,447,534 |
 | B.7 openDispute → Disputed | | `0x7412b010929408f9f263881ccdf1b9c25d2c9b27ba1f1cbde1954bd2a6207ecf` | 36,447,536 |
 | B.7 ruleDispute (Release, bond 100,000) | | `0xe6214d69cbe1df0fc28248d897b4370522a7956033e94c266356a5dea309f9b1` | 36,447,537 |
-| B.7 executeRuling | | **PENDING — callable after 3 Dec 2026 06:33:56 WIB** (`appealUntil` 1796254436) | — |
+| B.7 executeRuling → Released | | `0xa8bb625467f73591ad9f37c9c9d5dda305ecc37c6f9ba5fc562ef5d96a888a29` | 36,534,306 |
 | B.8 create (1.00) | `0xf36dbf0e…` | `0x421c89484de3a4fd67e80aadadcd8ff516ad40f2d61caae7a4c3c9895e26c8f4` | 36,447,539 |
 | B.8 pay | | `0x42ddaa97087638a57beef659ae6b0620e5ab5c8c12f96bb35b4ce4e508005818` | 36,447,540 |
 | B.8 openDispute → Disputed | | `0xb5e8068ca429a40c023b35cb8bcea75ff2e489688a9a5c1ffd3c73fa8b34fed7` | 36,447,542 |
@@ -275,13 +305,32 @@ B.8 `0xf36dbf0e9d73866bcb29c97c02540efed368733e0cf93445a231230ff386cc9a`.
 — `invoiceId = keccak256(creator, nonce)` with the same creator and nonces;
 they are different invoices on a different contract.)
 
-Final state (independent re-read): `escrowTotal` = 1,000,000 (B.7),
+Final state at flow-suite end (independent re-read): `escrowTotal` = 1,000,000 (B.7),
 `bondTotal` = 100,000 (B.7), `escrowBalance` = 1,100,000, `solvencyOk()` = true.
 Final bridged balances (independent re-read): deployer 5,050,000, buyer
 3,050,000, judge 800,000, agent 0 — sums with the contract's 1,100,000 to
 exactly the 10,000,000 total supply (money-in == money-out on every path).
 The slashed B.8 bond (100,000) splits 50,000 to the payer and 50,000 to the
 creator, matching the mock run's accounting.
+
+**B.7 `executeRuling` — EXECUTED 3 Dec 2026 06:47:48 WIB** (block
+timestamp 1796255268; on-chain `appealUntil` 1796254530 = 06:35:30 WIB —
+the 1796254436 first recorded above was 94 s early vs chain; execution
+waited for the on-chain window). Called by the judge
+`0x9887fdcD0687ef1Db4e12D706D663B28218Ea9c9` after an `eth_call`
+simulation passed; tx
+`0xa8bb625467f73591ad9f37c9c9d5dda305ecc37c6f9ba5fc562ef5d96a888a29`,
+block 36,534,306, receipt status 1 (success), gasUsed 63,093 @
+1,000,000,001 wei. Logs: `RulingExecuted` (release = true, fee 10,000,
+bond 100,000) + Transfer contract → creator 990,000 + Transfer contract →
+judge 110,000. Verified final state (independent re-read): B.7
+`statusOf` = 3 (Released), ruling Release; creator 5,050,000 → 6,040,000
+(+990,000 = amount − 1% fee), judge 800,000 → 910,000 (+110,000 = bond +
+fee), payer unchanged 3,050,000; contract `escrowTotal` = 0, `bondTotal`
+= 0, `escrowBalance` = 0, `solvencyOk()` = true. Balances sum to exactly
+the 10,000,000 total supply (6,040,000 + 3,050,000 + 910,000).
+**B.7 is complete on the bridged instance: all 6 executable flows now end
+in a final state (B.2/B.4 remain impossible on this token — no EIP-3009).**
 
 ### B.11 — Demo-video shoot (1 Dec 2026 ~00:5x WIB, mock instance)
 
@@ -342,7 +391,7 @@ deployer 5.00 `0x953ded3f…` (36,474,679).
 | B.7 pay | | `0x0e42e21880d0c243ea5c93f17b14b760aa682a833348e7d2e0101befcf795ed6` | 36,474,713 |
 | B.7 openDispute → Disputed | | `0xccb44a5288fd10143ccacb6517a98c85d2e43956e02896ad378cbe017f4bc33a` | 36,474,715 |
 | B.7 ruleDispute (Release, bond 100,000) | | `0x6fdbfb817a680b6c1e03b3f12dd1b93f2d11b5d5fc3bbb310aba58ea65edec43` | 36,474,717 |
-| B.7 executeRuling | | **PENDING — callable after 3 Dec 2026 21:41:30 WIB** (`appealUntil` 1796308890; ruledAt 1796136090 + 48h APPEAL_WINDOW) | — |
+| B.7 executeRuling → Released | | `0xbc008637a1d1e49cd73a400ddade19dd5a4117bf02c926b9300c9fa733432cc4` | 36,561,489 |
 | B.8 create (1.00) | `0x9498231e…` | `0xf37e17d4460603d1e36c602f035e9d8c8576b93228e7844bcb81354a7c42d55a` | 36,474,719 |
 | B.8 pay | | `0x3964c4993576d3c4d3da8a60345741a0bcd79575c7d88f3010d212c493e8399a` | 36,474,721 |
 | B.8 openDispute → Disputed | | `0x1cad7fc8d5988ffa3356ae1af7ac1fea2d88531d656a709e7df0df04ef6316a9` | 36,474,723 |
@@ -373,10 +422,36 @@ deployer 96,050,000, buyer 2,550,000, judge 300,000, agent 0, primary
 contract 1,100,000 — sums to exactly the 100,000,000 received from HashKey
 (money-in == money-out on every path). The slashed B.8 bond (100,000)
 splits 50,000 to the payer and 50,000 to the creator, matching the mock
-and bridged accounting. **B.7 `executeRuling` becomes callable after
-3 Dec 2026 21:41:30 WIB — after the 11:00 WIB submission close — so it is
-recorded here as pending, not claimed; execution is a post-close
-follow-up.**
+and bridged accounting. **B.7 `executeRuling` became callable after
+3 Dec 2026 21:41:30 WIB — after the 11:00 WIB submission close — so it
+was recorded here as pending at submission time; it has since been
+executed (below).**
+
+**B.7 `executeRuling` — EXECUTED 3 Dec 2026 21:53:54 WIB** (block
+timestamp 1796309634; on-chain `appealUntil` 1796308890 = 21:41:30 WIB —
+execution ran 12 min 24 s after the window closed, via the post-close
+cron `hsk-primary-b7-execute-dec3`). Pre-state re-verified on-chain
+immediately before broadcast: `statusOf` = 2 (Disputed), ruling Release,
+amount 1,000,000, `judgeBond` 100,000, `escrowTotal` 1,000,000,
+`bondTotal` 100,000, `escrowBalance` 1,100,000, `solvencyOk()` = true.
+Called by the judge `0x9887fdcD0687ef1Db4e12D706D663B28218Ea9c9` after an
+`eth_call` simulation passed (gas estimate 94,219); tx
+`0xbc008637a1d1e49cd73a400ddade19dd5a4117bf02c926b9300c9fa733432cc4`,
+block 36,561,489, receipt status 1 (success), gasUsed 74,540 @
+1,001,000,000 wei. Logs: `RulingExecuted` (release = true, fee 10,000,
+bond 100,000) + Transfer contract → creator 990,000 + Transfer contract →
+judge 110,000. Verified final state (independent cast re-read; balances
+are execution-time, after the §D.5/§E activity): B.7 `statusOf` = 3
+(Released), ruling Release; creator 93,600,000 → 94,590,000 (+990,000 =
+amount − 1% fee), judge 100,000 → 210,000 (+110,000 = bond + fee), payer
+unchanged 3,250,000; contract `escrowTotal` = 0, `bondTotal` = 0,
+`escrowBalance` = 0, `solvencyOk()` = true. All known holders sum to
+exactly the 100,000,000 received from HashKey (creator 94,590,000 +
+payer 3,250,000 + judge 210,000 + relayer/service-merchant 250,000 +
+fresh payer 500,000 + bad merchant 100,000 + demo-blocklisted payer
+100,000 + agent 1,000,000; contract 0). **B.7 is complete on the primary
+instance: all 8 flows now end in a final state, on all three
+instances.**
 
 ## C. HSP integration status
 
@@ -493,7 +568,8 @@ Final primary balances (cast): deployer 96,550,000, buyer 2,050,000, judge
 the 100,000,000 received from HashKey. Total official USDC spent across
 §B.12 + §D.5: 5.50 funded to flow wallets (5.00 buyer + 0.50 judge); of
 that, 1.10 remains locked as B.7 escrow + bond until `executeRuling`
-(after 3 Dec 21:41:30 WIB), the rest returned to the deployer through
+(after 3 Dec 21:41:30 WIB; executed 3 Dec 21:53:54 WIB — see §B.12), the
+rest returned to the deployer through
 releases/refunds or remains with the flow wallets (buyer 2.05, judge 0.30).
 The primary instance now settles x402 payments in official testnet USDC
 through the identical code path proven on mock in §D.4 — no longer

@@ -97,7 +97,7 @@ Details:
 ## Status (1 Dec 2026)
 
 - ✅ Contract deployed + verified on three instances (primary official-USDC, mock, bridged — see `docs/ONCHAIN-EVIDENCE.md` §A).
-- ✅ Live flows: **primary instance 8/8 with official testnet USDC** (incl. gasless EIP-3009 B.2/B.4 — §B.12), mock instance 8/8, bridged instance 6/8 (its token has no EIP-3009). B.7 `executeRuling` time-locked on all three (mock/bridged executable 3 Dec morning, primary 3 Dec 21:41 WIB).
+- ✅ Live flows: **primary instance 8/8 with official testnet USDC** (incl. gasless EIP-3009 B.2/B.4 — §B.12), mock instance 8/8, bridged instance 6/8 (its token has no EIP-3009). B.7 `executeRuling` executed on all three instances 3 Dec 2026 (mock + bridged in the morning, primary 21:53:54 WIB — all → Released; txs in §B.9/§B.10/§B.12).
 - ✅ x402 agent payments: endpoint live-proven end-to-end on testnet (402 → settle → Paid → Released; bad signature rejected with no tx; replay settles nothing twice) on mock **and on primary with official USDC** — §D of the evidence doc.
 - ✅ Agent-commerce layer: pay-per-call x402 services, counterparty risk screening (block/warn/allow proven, blocked payments send no tx), settlement-backed reputation, Agent Commerce Console — §E of the evidence doc.
 - ✅ HSP modules: 16/16 offline tests (crypto cross-checked vs `openssl`); web adapter + `/api/hsp` routes pre-built 2 Dec (37/37 tests, parity-checked vs `hsp/`) — inert until onboarding credentials are set (evidence §F).
